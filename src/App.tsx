@@ -60,19 +60,6 @@ function App() {
         </section>
 
         <section className="specimen-feature">
-          <div className="specimen-copy">
-            <span className="eyebrow">A COLLECTOR'S ARCHIVE</span>
-            <h1>
-              A world of
-              <br />
-              <em>imagined lives.</em>
-            </h1>
-            <p>
-              An ever-growing collection, carefully gathered
-              and preserved.
-            </p>
-          </div>
-
           <div className="hero-art" aria-label="Decorative botanical artwork">
             <div className="art-paper">
               <span className="art-caption">SPECIMEN No. 001</span>
