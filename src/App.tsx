@@ -47,28 +47,30 @@ function App() {
       </header>
 
       <main>
-        <section className="hero">
-          <div className="hero-copy">
-            <span className="eyebrow">AN INDEPENDENT COLLECTION OF FICTION</span>
-
-            <h1>
-              Every story
-              <br />
-              leaves a <em>trace.</em>
-            </h1>
-
-            <p className="hero-description">
-              A growing collection of imagined lives, intricate histories
-              and worlds worth getting lost in.
-            </p>
-
-            <a className="primary-link" href="#universes">
-              Enter the collection <span>↗</span>
-            </a>
-
-            <span className="hero-note">
-              ESTABLISHED IN THE IMAGINATION · ALWAYS GROWING
+        <section className="hero-banner">
+          <div className="hero-placeholder">
+            <span className="placeholder-symbol">✳</span>
+            <span className="placeholder-title">
+              YOUR HEADER IMAGE
             </span>
+            <span className="placeholder-caption">
+              HOMEPAGE ARTWORK · REPLACE WHEN READY
+            </span>
+          </div>
+        </section>
+
+        <section className="specimen-feature">
+          <div className="specimen-copy">
+            <span className="eyebrow">A COLLECTOR'S ARCHIVE</span>
+            <h1>
+              A world of
+              <br />
+              <em>imagined lives.</em>
+            </h1>
+            <p>
+              An ever-growing collection, carefully gathered
+              and preserved.
+            </p>
           </div>
 
           <div className="hero-art" aria-label="Decorative botanical artwork">
@@ -155,4 +157,3 @@ function App() {
 }
 
 export default App;
-
