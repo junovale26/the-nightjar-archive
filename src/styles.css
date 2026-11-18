@@ -732,3 +732,30 @@ a {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+.specimen-feature {
+  width: 100%;
+  padding: 55px 7% 75px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.specimen-feature .hero-art {
+  width: 100%;
+  max-width: 380px;
+  margin: 0 auto;
+  justify-self: auto;
+}
+
+@media (max-width: 600px) {
+  .specimen-feature {
+    padding: 40px 8% 60px;
+  }
+
+  .specimen-feature .hero-art {
+    width: 100%;
+    max-width: 340px;
+  }
+}
