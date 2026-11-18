@@ -1,5 +1,4 @@
 
-
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "the-nightjar-archive",
@@ -11,5 +10,14 @@
     "run_worker_first": [
       "/api/*"
     ]
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "nightjar_archive",
+      "database_id": "160c2acc-933d-46b7-b353-6d5890cdbc39",
+      "migrations_dir": "database/migrations"
+    }
+  ]
 }
+
