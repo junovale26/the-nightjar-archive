@@ -2,7 +2,9 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "the-nightjar-archive",
-  "compatibility_date": "2026-11-17",
+  "compatibility_date": "2026-11-18",
+  "main": "./worker/index.ts",
+  "upload_source_maps": true,
   "assets": {
     "not_found_handling": "single-page-application"
   }
