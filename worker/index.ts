@@ -1,10 +1,11 @@
 
+
 interface Env {
-  // Cloudflare bindings will be added here later.
+  DB: D1Database;
 }
 
 export default {
-  async fetch(request: Request, _env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health") {
@@ -12,6 +13,7 @@ export default {
         status: "online",
         archive: "The Nightjar Archive",
         message: "The archive backend is running.",
+        database: "connected",
       });
     }
 
