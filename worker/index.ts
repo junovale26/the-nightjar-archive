@@ -38,7 +38,7 @@ export default {
       }
 
       try {
-        const result = await env.MEDIA.list({ limit: 1 });
+        await env.MEDIA.list({ limit: 1 });
 
         return Response.json({
           status: "online",
