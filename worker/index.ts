@@ -56,32 +56,32 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/backups/health") {
+      if (request.method !== "GET") {
+        return Response.json(
+          { error: "Method not allowed." },
+          { status: 405 },
+        );
+      }
+
+      try {
+        await env.BACKUPS.list({ limit: 1 });
+
+        return Response.json({
+          status: "online",
+          storage: "connected",
+          bucket: "nightjar-backups",
+          message: "Backup storage is accessible.",
+        });
+      } catch {
+        return Response.json({
+          status: "error",
+          storage: "disconnected",
+          message: "Backup storage could not be accessed.",
+        }, { status: 500 });
+      }
+    }
+
     return new Response("Not found", { status: 404 });
   },
 } satisfies ExportedHandler<Env>;
-
-if (url.pathname === "/api/backups/health") {
-  if (request.method !== "GET") {
-    return Response.json(
-      { error: "Method not allowed." },
-      { status: 405 },
-    );
-  }
-
-  try {
-    await env.BACKUPS.list({ limit: 1 });
-
-    return Response.json({
-      status: "online",
-      storage: "connected",
-      bucket: "nightjar-backups",
-      message: "Backup storage is accessible.",
-    });
-  } catch {
-    return Response.json({
-      status: "error",
-      storage: "disconnected",
-      message: "Backup storage could not be accessed.",
-    }, { status: 500 });
-  }
-}
