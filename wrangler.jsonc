@@ -19,10 +19,13 @@
       "migrations_dir": "database/migrations"
     }
   ],
-  "r2_buckets": [
-    {
-      "binding": "MEDIA",
-      "bucket_name": "nightjar-media"
-    }
-  ]
-}
+ "r2_buckets": [
+  {
+    "binding": "MEDIA",
+    "bucket_name": "nightjar-media"
+  },
+  {
+    "binding": "BACKUPS",
+    "bucket_name": "nightjar-backups"
+  }
+]
