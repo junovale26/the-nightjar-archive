@@ -1,0 +1,171 @@
+
+/*
+ * THE NIGHTJAR ARCHIVE
+ * Design System — Core Tokens
+ *
+ * These are the default visual values for the archive.
+ * Future themes and admin settings will be able to override them.
+ */
+
+:root {
+  /* ----------------------------------------
+     COLOUR PALETTE
+  ---------------------------------------- */
+
+  --na-colour-sage-950: #303b30;
+  --na-colour-sage-900: #424f40;
+  --na-colour-sage-800: #566451;
+  --na-colour-sage-700: #71806a;
+  --na-colour-sage-600: #8d9a83;
+  --na-colour-sage-500: #aab49f;
+  --na-colour-sage-400: #c3cbb9;
+  --na-colour-sage-300: #d7ddcf;
+  --na-colour-sage-200: #e6eadd;
+  --na-colour-sage-100: #f0f2eb;
+
+  --na-colour-parchment-950: #514b3e;
+  --na-colour-parchment-900: #716956;
+  --na-colour-parchment-800: #918772;
+  --na-colour-parchment-700: #b0a58d;
+  --na-colour-parchment-600: #c8bea8;
+  --na-colour-parchment-500: #d9d0bd;
+  --na-colour-parchment-400: #e6dfd0;
+  --na-colour-parchment-300: #eee9df;
+  --na-colour-parchment-200: #f5f1e9;
+  --na-colour-parchment-100: #faf8f3;
+
+  --na-colour-neutral-white: #ffffff;
+  --na-colour-neutral-black: #171914;
+
+  /* Semantic colours */
+
+  --na-colour-background: var(--na-colour-parchment-100);
+  --na-colour-surface: var(--na-colour-neutral-white);
+  --na-colour-surface-muted: var(--na-colour-parchment-200);
+  --na-colour-text: var(--na-colour-sage-950);
+  --na-colour-text-muted: #74766d;
+  --na-colour-heading: var(--na-colour-sage-950);
+  --na-colour-primary: var(--na-colour-sage-900);
+  --na-colour-primary-hover: var(--na-colour-sage-800);
+  --na-colour-border: var(--na-colour-parchment-400);
+  --na-colour-focus: #657d9b;
+
+  --na-colour-success: #526f50;
+  --na-colour-warning: #a47a38;
+  --na-colour-danger: #a14f48;
+  --na-colour-info: #59768c;
+
+  /* ----------------------------------------
+     TYPOGRAPHY
+  ---------------------------------------- */
+
+  --na-font-body: Georgia, "Times New Roman", serif;
+  --na-font-heading: Georgia, "Times New Roman", serif;
+  --na-font-interface: Arial, Helvetica, sans-serif;
+  --na-font-decorative: Georgia, "Times New Roman", serif;
+
+  --na-font-size-xs: 0.75rem;
+  --na-font-size-sm: 0.875rem;
+  --na-font-size-md: 1rem;
+  --na-font-size-lg: 1.125rem;
+  --na-font-size-xl: 1.375rem;
+  --na-font-size-2xl: 1.75rem;
+  --na-font-size-3xl: 2.25rem;
+  --na-font-size-4xl: 3rem;
+
+  --na-line-height-tight: 1.2;
+  --na-line-height-normal: 1.6;
+  --na-line-height-relaxed: 1.85;
+
+  --na-letter-spacing-tight: -0.025em;
+  --na-letter-spacing-normal: 0;
+  --na-letter-spacing-wide: 0.06em;
+
+  /* ----------------------------------------
+     SPACING
+  ---------------------------------------- */
+
+  --na-space-0: 0;
+  --na-space-1: 0.25rem;
+  --na-space-2: 0.5rem;
+  --na-space-3: 0.75rem;
+  --na-space-4: 1rem;
+  --na-space-5: 1.25rem;
+  --na-space-6: 1.5rem;
+  --na-space-8: 2rem;
+  --na-space-10: 2.5rem;
+  --na-space-12: 3rem;
+  --na-space-16: 4rem;
+  --na-space-20: 5rem;
+
+  /* ----------------------------------------
+     BORDERS AND SHAPES
+  ---------------------------------------- */
+
+  --na-radius-none: 0;
+  --na-radius-sm: 0.25rem;
+  --na-radius-md: 0.5rem;
+  --na-radius-lg: 0.875rem;
+  --na-radius-xl: 1.25rem;
+  --na-radius-round: 9999px;
+
+  --na-border-width: 1px;
+  --na-border-width-strong: 2px;
+
+  /* ----------------------------------------
+     SHADOWS
+  ---------------------------------------- */
+
+  --na-shadow-sm: 0 1px 3px rgb(48 59 48 / 8%);
+  --na-shadow-md: 0 4px 12px rgb(48 59 48 / 10%);
+  --na-shadow-lg: 0 10px 30px rgb(48 59 48 / 12%);
+
+  /* ----------------------------------------
+     LAYOUT
+  ---------------------------------------- */
+
+  --na-site-width: 100%;
+  --na-site-max-width: 480px;
+  --na-content-width: 100%;
+  --na-reading-width: 680px;
+  --na-page-gutter: 1.25rem;
+  --na-section-gap: 2rem;
+
+  /* ----------------------------------------
+     LAYERS
+  ---------------------------------------- */
+
+  --na-layer-base: 0;
+  --na-layer-content: 1;
+  --na-layer-decoration: 5;
+  --na-layer-sticky: 20;
+  --na-layer-overlay: 50;
+  --na-layer-modal: 100;
+  --na-layer-toast: 150;
+
+  /* ----------------------------------------
+     MOTION
+  ---------------------------------------- */
+
+  --na-motion-fast: 150ms;
+  --na-motion-normal: 250ms;
+  --na-motion-slow: 400ms;
+  --na-motion-easing: ease;
+
+  /* ----------------------------------------
+     ACCESSIBILITY
+  ---------------------------------------- */
+
+  --na-focus-outline: 3px solid var(--na-colour-focus);
+  --na-focus-offset: 3px;
+}
+
+/* Respect visitors' reduced-motion preferences. */
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --na-motion-fast: 0ms;
+    --na-motion-normal: 0ms;
+    --na-motion-slow: 0ms;
+  }
+}
