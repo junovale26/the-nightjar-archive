@@ -310,7 +310,7 @@ function AdminApp() {
         message?: string;
       };
 
-      if (!response.ok || data.status !== "online") {
+      if (!response.ok) {
         throw new Error(data.message || "The universe could not be archived.");
       }
 
