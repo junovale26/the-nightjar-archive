@@ -844,14 +844,15 @@ async function getForeignKeyDependencies(
   } | null>> = [];
 
   for (const table of tables.results) {
+    const escapedTableName = table.name.replace(/'/g, "''");
+
     const references = await env.DB.prepare(`
       SELECT
         "table" AS parent_table,
         "from" AS child_column
-      FROM pragma_foreign_key_list('${table.name.replace(/'/g, "''")}')
+      FROM pragma_foreign_key_list('${escapedTableName}')
       WHERE "table" IN ('archive_records', 'universes')
-      `)
-      .bind(table.name)
+    `)
       .all<ForeignKeyReference>();
 
     for (const reference of references.results) {
@@ -889,6 +890,7 @@ async function getForeignKeyDependencies(
   }
 
   const results = await Promise.all(checks);
+
   return results.filter(
     (item): item is { label: string; total: number } =>
       item !== null,
@@ -948,7 +950,8 @@ async function checkUniverseDeletion(
         status: existing.status,
       },
       can_delete: dependencies.length === 0,
-      checked_dependency_count: UNIVERSE_DEPENDENCIES.length,
+      checked_dependency_count:
+        UNIVERSE_DEPENDENCIES.length,
       checked_foreign_key_relationships: true,
       dependencies,
       message: dependencies.length === 0
@@ -1019,10 +1022,6 @@ async function deleteUniverse(
       );
     }
 
-    /*
-     * Confirm the record still exists as a universe immediately
-     * before attempting the deletion.
-     */
     const stillExists = await getUniverse(env, id);
 
     if (!stillExists || stillExists.title !== existing.title) {
@@ -1315,4 +1314,3 @@ export default {
     return new Response("Not found", { status: 404 });
   },
 };
-
