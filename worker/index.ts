@@ -10,7 +10,6 @@ export default {
     const url = new URL(request.url);
 
     // Admin overview statistics
-    // This route is protected by Cloudflare Access under /admin.
     if (url.pathname === "/admin/api/overview") {
       if (request.method !== "GET") {
         return Response.json(
@@ -35,7 +34,7 @@ export default {
           ).first<{ total: number }>(),
 
           env.DB.prepare(
-            "SELECT COUNT(*) AS total FROM works",
+            "SELECT COUNT(*) AS total FROM literature_works",
           ).first<{ total: number }>(),
 
           env.DB.prepare(
@@ -53,10 +52,13 @@ export default {
           },
         });
       } catch {
-        return Response.json({
-          status: "error",
-          message: "Could not retrieve archive statistics.",
-        }, { status: 500 });
+        return Response.json(
+          {
+            status: "error",
+            message: "Could not retrieve archive statistics.",
+          },
+          { status: 500 },
+        );
       }
     }
 
@@ -74,11 +76,14 @@ export default {
           message: "The archive backend is running.",
         });
       } catch {
-        return Response.json({
-          status: "error",
-          database: "disconnected",
-          message: "The database connection failed.",
-        }, { status: 500 });
+        return Response.json(
+          {
+            status: "error",
+            database: "disconnected",
+            message: "The database connection failed.",
+          },
+          { status: 500 },
+        );
       }
     }
 
@@ -101,11 +106,15 @@ export default {
           message: "R2 storage is accessible.",
         });
       } catch {
-        return Response.json({
-          status: "error",
-          storage: "disconnected",
-          message: "R2 storage could not be accessed.",
-        }, { status: 500 });
+        return Response.json(
+          {
+            status: "error",
+            storage: "disconnected",
+            bucket: "nightjar-media",
+            message: "R2 storage could not be accessed.",
+          },
+          { status: 500 },
+        );
       }
     }
 
@@ -128,11 +137,15 @@ export default {
           message: "Backup storage is accessible.",
         });
       } catch {
-        return Response.json({
-          status: "error",
-          storage: "disconnected",
-          message: "Backup storage could not be accessed.",
-        }, { status: 500 });
+        return Response.json(
+          {
+            status: "error",
+            storage: "disconnected",
+            bucket: "nightjar-backups",
+            message: "Backup storage could not be accessed.",
+          },
+          { status: 500 },
+        );
       }
     }
 
