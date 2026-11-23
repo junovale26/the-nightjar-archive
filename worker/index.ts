@@ -948,15 +948,14 @@ async function checkUniverseDeletion(
         status: existing.status,
       },
       can_delete: dependencies.length === 0,
-      checked_dependency_count:
-        UNIVERSE_DEPENDENCIES.length,
+      checked_dependency_count: UNIVERSE_DEPENDENCIES.length,
       checked_foreign_key_relationships: true,
       dependencies,
       message: dependencies.length === 0
         ? "No linked records were found. This universe appears safe to delete."
         : "Linked records were found. This universe cannot be safely deleted.",
     });
-    } catch (error) {
+  } catch (error) {
     return jsonError(
       "The universe check failed.",
       500,
@@ -967,6 +966,7 @@ async function checkUniverseDeletion(
       },
     );
   }
+}
 
 /*
  * Permanent deletion:
