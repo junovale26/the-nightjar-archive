@@ -29,7 +29,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--na-space-2);
-  min-height: 42px;
+  min-height: 44px;
   padding: var(--na-space-2) var(--na-space-4);
   border: var(--na-border-width) solid transparent;
   border-radius: var(--na-radius-sm);
@@ -215,7 +215,7 @@
 .na-select,
 .na-textarea {
   width: 100%;
-  min-height: 42px;
+  min-height: 44px;
   padding: var(--na-space-3);
   border: var(--na-border-width) solid var(--na-colour-border);
   border-radius: var(--na-radius-sm);
@@ -251,22 +251,5 @@
   height: 1px;
   border: 0;
   background: var(--na-colour-border);
-}
-
-/* ----------------------------------------
-   FOCUS AND ACCESSIBILITY
----------------------------------------- */
-
-.na-button:focus-visible,
-.na-input:focus-visible,
-.na-select:focus-visible,
-.na-textarea:focus-visible {
-  outline: var(--na-focus-outline);
-  outline-offset: var(--na-focus-offset);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .na-button {
-    transition: none;
   }
 }
