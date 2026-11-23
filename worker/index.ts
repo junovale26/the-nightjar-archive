@@ -70,14 +70,15 @@ const VISIBILITIES = [
 /*
  * Explicit dependency checks.
  *
- * These checks deliberately avoid sqlite_master and PRAGMA
- * metadata inspection because the Worker is not authorised
+ * These checks avoid sqlite_master and PRAGMA metadata
+ * inspection because the Worker is not authorised
  * to perform those operations.
  *
- * Permanent deletion remains disabled until the complete
- * database relationship list has been verified.
+ * Permanent deletion remains disabled while the full
+ * relationship structure is being verified.
  */
 const UNIVERSE_DEPENDENCIES: DependencyCheck[] = [
+  // Direct universe relationships
   {
     label: "Character versions",
     sql: "SELECT COUNT(*) AS total FROM character_versions WHERE universe_id = ?",
@@ -114,6 +115,8 @@ const UNIVERSE_DEPENDENCIES: DependencyCheck[] = [
     label: "Content warning definitions",
     sql: "SELECT COUNT(*) AS total FROM content_warning_definitions WHERE universe_id = ?",
   },
+
+  // Existing archive-record relationships
   {
     label: "Archive references",
     sql: "SELECT COUNT(*) AS total FROM archive_references WHERE source_record_id = ? OR target_record_id = ?",
@@ -189,6 +192,94 @@ const UNIVERSE_DEPENDENCIES: DependencyCheck[] = [
   {
     label: "Integrity issue references",
     sql: "SELECT COUNT(*) AS total FROM integrity_issues WHERE record_id = ? OR related_record_id = ?",
+  },
+
+  // Additional relationships discovered in the database
+  {
+    label: "Character records",
+    sql: "SELECT COUNT(*) AS total FROM characters WHERE record_id = ?",
+  },
+  {
+    label: "Community blacklist terms",
+    sql: "SELECT COUNT(*) AS total FROM community_blacklist_terms WHERE record_id = ?",
+  },
+  {
+    label: "Community kudos settings",
+    sql: "SELECT COUNT(*) AS total FROM community_kudos_settings WHERE record_id = ?",
+  },
+  {
+    label: "Content warning assignments",
+    sql: "SELECT COUNT(*) AS total FROM content_warning_assignments WHERE record_id = ?",
+  },
+  {
+    label: "Literature chapters",
+    sql: "SELECT COUNT(*) AS total FROM literature_chapters WHERE chapter_record_id = ?",
+  },
+  {
+    label: "Literature collections",
+    sql: "SELECT COUNT(*) AS total FROM literature_collections WHERE record_id = ?",
+  },
+  {
+    label: "Literature series",
+    sql: "SELECT COUNT(*) AS total FROM literature_series WHERE record_id = ?",
+  },
+  {
+    label: "Publication approvals",
+    sql: "SELECT COUNT(*) AS total FROM publication_approvals WHERE record_id = ?",
+  },
+  {
+    label: "Publication history",
+    sql: "SELECT COUNT(*) AS total FROM publication_history WHERE record_id = ?",
+  },
+  {
+    label: "Record community settings",
+    sql: "SELECT COUNT(*) AS total FROM record_community_settings WHERE record_id = ?",
+  },
+  {
+    label: "Record publication settings",
+    sql: "SELECT COUNT(*) AS total FROM record_publication_settings WHERE record_id = ?",
+  },
+  {
+    label: "Record publications",
+    sql: "SELECT COUNT(*) AS total FROM record_publications WHERE record_id = ?",
+  },
+  {
+    label: "Relationship history",
+    sql: "SELECT COUNT(*) AS total FROM relationship_history WHERE related_record_id = ?",
+  },
+  {
+    label: "Site navigation references",
+    sql: "SELECT COUNT(*) AS total FROM site_navigation_items WHERE target_record_id = ?",
+  },
+  {
+    label: "Spoiler reveal regions",
+    sql: "SELECT COUNT(*) AS total FROM spoiler_reveal_regions WHERE record_id = ?",
+  },
+  {
+    label: "World event links",
+    sql: "SELECT COUNT(*) AS total FROM world_event_links WHERE related_record_id = ?",
+  },
+  {
+    label: "Timeline subject references",
+    sql: "SELECT COUNT(*) AS total FROM world_timelines WHERE subject_record_id = ?",
+  },
+
+  // Additional subtype record references
+  {
+    label: "Character version records",
+    sql: "SELECT COUNT(*) AS total FROM character_versions WHERE record_id = ?",
+  },
+  {
+    label: "World event records",
+    sql: "SELECT COUNT(*) AS total FROM world_events WHERE record_id = ?",
+  },
+  {
+    label: "Timeline records",
+    sql: "SELECT COUNT(*) AS total FROM world_timelines WHERE record_id = ?",
+  },
+  {
+    label: "Worldbuilding entry records",
+    sql: "SELECT COUNT(*) AS total FROM worldbuilding_entries WHERE record_id = ?",
   },
 ];
 
@@ -845,12 +936,15 @@ async function getUniverseDependencies(
     UNIVERSE_DEPENDENCIES.map(async (dependency) => {
       const statement = env.DB.prepare(dependency.sql);
 
-      const result = dependency.sql.includes(
-        "source_record_id = ? OR target_record_id = ?",
-      ) ||
-      dependency.sql.includes(
-        "record_id = ? OR related_record_id = ?",
-      )
+      const requiresTwoBindings =
+        dependency.sql.includes(
+          "source_record_id = ? OR target_record_id = ?",
+        ) ||
+        dependency.sql.includes(
+          "record_id = ? OR related_record_id = ?",
+        );
+
+      const result = requiresTwoBindings
         ? await statement.bind(id, id).first<{ total: number }>()
         : await statement.bind(id).first<{ total: number }>();
 
@@ -891,7 +985,7 @@ async function checkUniverseDeletion(
       dependencies,
       message: dependencies.length > 0
         ? "Linked records were found. This universe cannot be safely deleted."
-        : "The known linked-record checks are clear. Permanent deletion remains disabled until all database relationships have been verified.",
+        : "The expanded linked-record checks are clear. Permanent deletion remains disabled while indirect database relationships are being verified.",
     });
   } catch (error) {
     return jsonError(
@@ -909,9 +1003,9 @@ async function checkUniverseDeletion(
 /*
  * Permanent deletion is intentionally disabled.
  *
- * Some database relationships have not yet been verified.
- * This prevents a deletion from cascading into records that
- * have not been included in the explicit dependency checks.
+ * Some database relationships may exist indirectly
+ * through other records. This prevents deletion until
+ * the full relationship structure has been verified.
  */
 async function deleteUniverse(): Promise<Response> {
   return jsonError(
@@ -1165,4 +1259,3 @@ export default {
     return new Response("Not found", { status: 404 });
   },
 };
-
