@@ -1,0 +1,110 @@
+
+/*
+ * THE NIGHTJAR ARCHIVE
+ * Design System — Typography
+ */
+
+/* BASE TEXT */
+
+.na-component {
+  font-family: var(--na-font-body);
+  color: var(--na-colour-text);
+  line-height: var(--na-line-height-normal);
+}
+
+.na-component h1,
+.na-component h2,
+.na-component h3,
+.na-component h4,
+.na-component h5,
+.na-component h6 {
+  color: var(--na-colour-heading);
+  font-family: var(--na-font-heading);
+  font-weight: 600;
+  line-height: var(--na-line-height-tight);
+}
+
+.na-component h1 {
+  font-size: var(--na-font-size-4xl);
+}
+
+.na-component h2 {
+  font-size: var(--na-font-size-3xl);
+}
+
+.na-component h3 {
+  font-size: var(--na-font-size-2xl);
+}
+
+.na-component h4 {
+  font-size: var(--na-font-size-xl);
+}
+
+.na-component p {
+  line-height: var(--na-line-height-relaxed);
+}
+
+/* TYPOGRAPHY UTILITIES */
+
+.na-text-heading {
+  font-family: var(--na-font-heading);
+  color: var(--na-colour-heading);
+}
+
+.na-text-body {
+  font-family: var(--na-font-body);
+}
+
+.na-text-interface {
+  font-family: var(--na-font-interface);
+}
+
+.na-text-decorative {
+  font-family: var(--na-font-decorative);
+}
+
+.na-text-small {
+  font-size: var(--na-font-size-sm);
+}
+
+.na-text-caption {
+  font-size: var(--na-font-size-xs);
+  color: var(--na-colour-text-muted);
+}
+
+.na-text-muted {
+  color: var(--na-colour-text-muted);
+}
+
+.na-text-reading {
+  max-width: var(--na-reading-width);
+  line-height: var(--na-line-height-relaxed);
+}
+
+/* LINKS */
+
+.na-component a {
+  color: var(--na-colour-primary);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.na-component a:hover {
+  color: var(--na-colour-primary-hover);
+}
+
+/* RESPONSIVE TYPE */
+
+@media (max-width: 480px) {
+  .na-component h1 {
+    font-size: var(--na-font-size-3xl);
+  }
+
+  .na-component h2 {
+    font-size: var(--na-font-size-2xl);
+  }
+
+  .na-component h3 {
+    font-size: var(--na-font-size-xl);
+  }
+}
