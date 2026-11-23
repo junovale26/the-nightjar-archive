@@ -51,6 +51,11 @@ interface DependencyCheck {
   sql: string;
 }
 
+interface ForeignKeyReference {
+  parent_table: string;
+  child_column: string;
+}
+
 let cachedAccessKeys: AccessJwk[] | null = null;
 let accessKeysCachedAt = 0;
 
@@ -235,19 +240,14 @@ async function verifyAccessToken(
     if (!token) return null;
 
     const parts = token.split(".");
-
     if (parts.length !== 3) return null;
 
     const header = JSON.parse(
-      new TextDecoder().decode(
-        decodeBase64Url(parts[0]),
-      ),
+      new TextDecoder().decode(decodeBase64Url(parts[0])),
     ) as Record<string, unknown>;
 
     const claims = JSON.parse(
-      new TextDecoder().decode(
-        decodeBase64Url(parts[1]),
-      ),
+      new TextDecoder().decode(decodeBase64Url(parts[1])),
     ) as AccessClaims;
 
     if (header.alg !== "RS256") return null;
@@ -255,7 +255,6 @@ async function verifyAccessToken(
     if (claims.iss !== ACCESS_ISSUER) return null;
 
     const audience = claims.aud;
-
     const audienceIsValid =
       audience === ACCESS_AUDIENCE ||
       (
@@ -289,7 +288,6 @@ async function verifyAccessToken(
 
     if (!signingKey) {
       keys = await getAccessKeys(true);
-
       signingKey = keys.find(
         (key) => key.kid === header.kid,
       );
@@ -308,17 +306,13 @@ async function verifyAccessToken(
       ["verify"],
     );
 
-    const signature = decodeBase64Url(parts[2]);
-
-    const signedContent = new TextEncoder().encode(
-      `${parts[0]}.${parts[1]}`,
-    );
-
     const valid = await crypto.subtle.verify(
       "RSASSA-PKCS1-v1_5",
       publicKey,
-      signature,
-      signedContent,
+      decodeBase64Url(parts[2]),
+      new TextEncoder().encode(
+        `${parts[0]}.${parts[1]}`,
+      ),
     );
 
     return valid ? claims : null;
@@ -349,15 +343,13 @@ async function uniqueSlug(
     const candidate =
       attempt === 1 ? base : `${base}-${attempt}`;
 
-    let query = env.DB.prepare(
-      "SELECT id FROM archive_records WHERE slug = ?",
-    ).bind(candidate);
-
-    if (excludeId) {
-      query = env.DB.prepare(
-        "SELECT id FROM archive_records WHERE slug = ? AND id <> ?",
-      ).bind(candidate, excludeId);
-    }
+    const query = excludeId
+      ? env.DB.prepare(
+          "SELECT id FROM archive_records WHERE slug = ? AND id <> ?",
+        ).bind(candidate, excludeId)
+      : env.DB.prepare(
+          "SELECT id FROM archive_records WHERE slug = ?",
+        ).bind(candidate);
 
     const existing = await query.first<{ id: string }>();
 
@@ -510,20 +502,14 @@ async function createUniverse(
     return jsonError("Invalid visibility setting.", 400);
   }
 
-  if (
-    status === "published" &&
-    visibility === "private"
-  ) {
+  if (status === "published" && visibility === "private") {
     return jsonError(
       "Published universes must be public or unlisted.",
       400,
     );
   }
 
-  if (
-    visibility === "public" &&
-    status !== "published"
-  ) {
+  if (visibility === "public" && status !== "published") {
     return jsonError(
       "A public universe must have published status.",
       400,
@@ -574,76 +560,41 @@ async function createUniverse(
   await env.DB.batch([
     env.DB.prepare(`
       INSERT INTO archive_records (
-        id,
-        record_type,
-        title,
-        slug,
-        status,
-        visibility,
-        summary,
-        published_at,
-        archived_at,
-        created_by,
-        updated_by
+        id, record_type, title, slug, status, visibility,
+        summary, published_at, archived_at, created_by, updated_by
       )
       VALUES (
-        ?,
-        'universe',
-        ?,
-        ?,
-        ?,
-        ?,
-        ?,
+        ?, 'universe', ?, ?, ?, ?, ?,
         CASE WHEN ? = 'published'
           THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-          ELSE NULL
-        END,
+          ELSE NULL END,
         CASE WHEN ? = 'archived'
           THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-          ELSE NULL
-        END,
-        ?,
-        ?
+          ELSE NULL END,
+        ?, ?
       )
     `).bind(
-      id,
-      title,
-      slug,
-      status,
+      id, title, slug, status,
       status === "archived" ? "private" : visibility,
-      summary,
-      status,
-      status,
-      email,
-      email,
+      summary, status, status, email, email,
     ),
 
     env.DB.prepare(`
       INSERT INTO universes (
-        record_id,
-        category,
-        description,
-        sort_order,
-        theme_key,
-        settings_json
+        record_id, category, description,
+        sort_order, theme_key, settings_json
       )
       VALUES (?, ?, ?, ?, ?, ?)
     `).bind(
-      id,
-      category,
-      description,
-      sortOrder,
-      themeKey,
-      settingsJson,
+      id, category, description,
+      sortOrder, themeKey, settingsJson,
     ),
   ]);
-
-  const universe = await getUniverse(env, id);
 
   return Response.json(
     {
       status: "created",
-      universe,
+      universe: await getUniverse(env, id),
     },
     { status: 201 },
   );
@@ -687,7 +638,6 @@ async function updateUniverse(
       : title;
 
   const finalSlug = await uniqueSlug(env, slug, id);
-
   const status = body.status ?? existing.status;
   const visibility = body.visibility ?? existing.visibility;
 
@@ -703,20 +653,14 @@ async function updateUniverse(
     return jsonError("Invalid visibility setting.", 400);
   }
 
-  if (
-    status === "published" &&
-    visibility === "private"
-  ) {
+  if (status === "published" && visibility === "private") {
     return jsonError(
       "Published universes must be public or unlisted.",
       400,
     );
   }
 
-  if (
-    visibility === "public" &&
-    status !== "published"
-  ) {
+  if (visibility === "public" && status !== "published") {
     return jsonError(
       "A public universe must have published status.",
       400,
@@ -810,15 +754,8 @@ async function updateUniverse(
         updated_by = ?
       WHERE id = ? AND record_type = 'universe'
     `).bind(
-      title,
-      finalSlug,
-      status,
-      finalVisibility,
-      summary,
-      status,
-      status,
-      email,
-      id,
+      title, finalSlug, status, finalVisibility,
+      summary, status, status, email, id,
     ),
 
     env.DB.prepare(`
@@ -831,20 +768,14 @@ async function updateUniverse(
         settings_json = ?
       WHERE record_id = ?
     `).bind(
-      category,
-      description,
-      sortOrder,
-      themeKey,
-      settingsJson,
-      id,
+      category, description, sortOrder,
+      themeKey, settingsJson, id,
     ),
   ]);
 
-  const universe = await getUniverse(env, id);
-
   return Response.json({
     status: "updated",
-    universe,
+    universe: await getUniverse(env, id),
   });
 }
 
@@ -881,11 +812,94 @@ async function archiveUniverse(
   });
 }
 
+/*
+ * Quotes an identifier obtained from sqlite_master.
+ * Identifiers are never accepted from a request.
+ */
+function quoteIdentifier(value: string): string {
+  return `"${value.replace(/"/g, '""')}"`;
+}
+
+/*
+ * Finds every foreign-key relationship pointing to either
+ * archive_records or universes, then counts matching rows.
+ *
+ * The universes row belonging to the universe being checked
+ * is excluded because it is the record's own subtype row.
+ */
+async function getForeignKeyDependencies(
+  env: Env,
+  id: string,
+): Promise<Array<{ label: string; total: number }>> {
+  const tables = await env.DB.prepare(`
+    SELECT name
+    FROM sqlite_master
+    WHERE type = 'table'
+      AND name NOT LIKE 'sqlite_%'
+  `).all<{ name: string }>();
+
+  const checks: Array<Promise<{
+    label: string;
+    total: number;
+  } | null>> = [];
+
+  for (const table of tables.results) {
+    const references = await env.DB.prepare(`
+      SELECT
+        "table" AS parent_table,
+        "from" AS child_column
+      FROM pragma_foreign_key_list(?)
+      WHERE "table" IN ('archive_records', 'universes')
+    `)
+      .bind(table.name)
+      .all<ForeignKeyReference>();
+
+    for (const reference of references.results) {
+      if (
+        table.name === "universes" &&
+        reference.parent_table === "archive_records"
+      ) {
+        continue;
+      }
+
+      if (!reference.child_column) continue;
+
+      const sql = `
+        SELECT COUNT(*) AS total
+        FROM ${quoteIdentifier(table.name)}
+        WHERE ${quoteIdentifier(reference.child_column)} = ?
+      `;
+
+      checks.push(
+        env.DB.prepare(sql)
+          .bind(id)
+          .first<{ total: number }>()
+          .then((result) => {
+            const total = result?.total ?? 0;
+
+            return total > 0
+              ? {
+                  label: `${table.name}.${reference.child_column}`,
+                  total,
+                }
+              : null;
+          }),
+      );
+    }
+  }
+
+  const results = await Promise.all(checks);
+  return results.filter(
+    (item): item is { label: string; total: number } =>
+      item !== null,
+  );
+}
+
 async function getUniverseDependencies(
   env: Env,
   id: string,
 ): Promise<Array<{ label: string; total: number }>> {
-  const results = await Promise.all(
+  const staticResults = await Promise.all(
     UNIVERSE_DEPENDENCIES.map(async (dependency) => {
       const statement = env.DB.prepare(dependency.sql);
 
@@ -902,7 +916,15 @@ async function getUniverseDependencies(
     }),
   );
 
-  return results.filter((item) => item.total > 0);
+  const foreignKeyResults =
+    await getForeignKeyDependencies(env, id);
+
+  const combined = [
+    ...staticResults,
+    ...foreignKeyResults,
+  ];
+
+  return combined.filter((item) => item.total > 0);
 }
 
 async function checkUniverseDeletion(
@@ -926,7 +948,9 @@ async function checkUniverseDeletion(
         status: existing.status,
       },
       can_delete: dependencies.length === 0,
-      checked_dependency_count: UNIVERSE_DEPENDENCIES.length,
+      checked_dependency_count:
+        UNIVERSE_DEPENDENCIES.length,
+      checked_foreign_key_relationships: true,
       dependencies,
       message: dependencies.length === 0
         ? "No linked records were found. This universe appears safe to delete."
@@ -936,6 +960,104 @@ async function checkUniverseDeletion(
     return jsonError(
       "The universe could not be checked safely. No records were changed.",
       500,
+    );
+  }
+}
+
+/*
+ * Permanent deletion:
+ * - Requires an exact title confirmation.
+ * - Only targets archive records of type universe.
+ * - Rechecks all known and foreign-key dependencies.
+ * - Refuses deletion if any check fails.
+ * - Returns an error if the database refuses the deletion.
+ */
+async function deleteUniverse(
+  request: Request,
+  env: Env,
+  id: string,
+): Promise<Response> {
+  const existing = await getUniverse(env, id);
+
+  if (!existing) {
+    return jsonError("Universe not found.", 404);
+  }
+
+  let body: Record<string, unknown>;
+
+  try {
+    body = await request.json() as Record<string, unknown>;
+  } catch {
+    return jsonError(
+      "A confirmation request is required.",
+      400,
+    );
+  }
+
+  if (
+    typeof body.confirm_title !== "string" ||
+    body.confirm_title !== existing.title
+  ) {
+    return jsonError(
+      "The confirmation title does not match. Nothing was deleted.",
+      400,
+    );
+  }
+
+  try {
+    const dependencies = await getUniverseDependencies(env, id);
+
+    if (dependencies.length > 0) {
+      return jsonError(
+        "This universe has linked records and cannot be deleted.",
+        409,
+        { dependencies },
+      );
+    }
+
+    /*
+     * Confirm the record still exists as a universe immediately
+     * before attempting the deletion.
+     */
+    const stillExists = await getUniverse(env, id);
+
+    if (!stillExists || stillExists.title !== existing.title) {
+      return jsonError(
+        "The universe changed during the deletion check. Nothing was deleted.",
+        409,
+      );
+    }
+
+    const result = await env.DB.prepare(`
+      DELETE FROM archive_records
+      WHERE id = ?
+        AND record_type = 'universe'
+        AND EXISTS (
+          SELECT 1
+          FROM universes
+          WHERE universes.record_id = archive_records.id
+        )
+    `)
+      .bind(id)
+      .run();
+
+    if ((result.meta.changes ?? 0) !== 1) {
+      return jsonError(
+        "The universe was not deleted. It may have changed or already been removed.",
+        409,
+      );
+    }
+
+    return Response.json({
+      status: "deleted",
+      id,
+      title: existing.title,
+      message: "The universe was permanently deleted.",
+    });
+  } catch {
+    return jsonError(
+      "The database refused the deletion or a safety check failed. No successful deletion was confirmed.",
+      409,
     );
   }
 }
@@ -1090,6 +1212,14 @@ export default {
           );
         }
 
+        if (request.method === "DELETE") {
+          return await deleteUniverse(
+            request,
+            env,
+            id,
+          );
+        }
+
         return jsonError("Method not allowed.", 405);
       } catch {
         return jsonError(
@@ -1181,3 +1311,4 @@ export default {
     return new Response("Not found", { status: 404 });
   },
 };
+
