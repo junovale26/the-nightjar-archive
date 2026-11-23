@@ -9,9 +9,14 @@ import "./design-system/accessibility.css";
 import "./design-system/components.css";
 import "./design-system/layout.css";
 import "./styles.css";
+import AdminApp from "./admin/AdminApp";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <App />
+    {window.location.pathname.startsWith("/admin") ? (
+      <AdminApp />
+    ) : (
+      <App />
+    )}
   </React.StrictMode>,
 );
