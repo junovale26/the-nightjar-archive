@@ -51,11 +51,6 @@ interface DependencyCheck {
   sql: string;
 }
 
-interface ForeignKeyReference {
-  parent_table: string;
-  child_column: string;
-}
-
 let cachedAccessKeys: AccessJwk[] | null = null;
 let accessKeysCachedAt = 0;
 
@@ -72,6 +67,16 @@ const VISIBILITIES = [
   "public",
 ] as const;
 
+/*
+ * Explicit dependency checks.
+ *
+ * These checks deliberately avoid sqlite_master and PRAGMA
+ * metadata inspection because the Worker is not authorised
+ * to perform those operations.
+ *
+ * Permanent deletion remains disabled until the complete
+ * database relationship list has been verified.
+ */
 const UNIVERSE_DEPENDENCIES: DependencyCheck[] = [
   {
     label: "Character versions",
@@ -164,6 +169,26 @@ const UNIVERSE_DEPENDENCIES: DependencyCheck[] = [
   {
     label: "Notification references",
     sql: "SELECT COUNT(*) AS total FROM admin_notifications WHERE target_record_id = ?",
+  },
+  {
+    label: "Record revisions",
+    sql: "SELECT COUNT(*) AS total FROM record_revisions WHERE record_id = ?",
+  },
+  {
+    label: "Custom field values",
+    sql: "SELECT COUNT(*) AS total FROM custom_field_values WHERE record_id = ?",
+  },
+  {
+    label: "Record tags",
+    sql: "SELECT COUNT(*) AS total FROM record_tags WHERE record_id = ?",
+  },
+  {
+    label: "Search term links",
+    sql: "SELECT COUNT(*) AS total FROM search_term_links WHERE record_id = ?",
+  },
+  {
+    label: "Integrity issue references",
+    sql: "SELECT COUNT(*) AS total FROM integrity_issues WHERE record_id = ? OR related_record_id = ?",
   },
 ];
 
@@ -812,101 +837,19 @@ async function archiveUniverse(
   });
 }
 
-/*
- * Quotes an identifier obtained from sqlite_master.
- * Identifiers are never accepted from a request.
- */
-function quoteIdentifier(value: string): string {
-  return `"${value.replace(/"/g, '""')}"`;
-}
-
-/*
- * Finds every foreign-key relationship pointing to either
- * archive_records or universes, then counts matching rows.
- *
- * The universes row belonging to the universe being checked
- * is excluded because it is the record's own subtype row.
- */
-async function getForeignKeyDependencies(
-  env: Env,
-  id: string,
-): Promise<Array<{ label: string; total: number }>> {
-  const tables = await env.DB.prepare(`
-    SELECT name
-    FROM sqlite_master
-    WHERE type = 'table'
-      AND name NOT LIKE 'sqlite_%'
-  `).all<{ name: string }>();
-
-  const checks: Array<Promise<{
-    label: string;
-    total: number;
-  } | null>> = [];
-
-  for (const table of tables.results) {
-    const escapedTableName = table.name.replace(/'/g, "''");
-
-    const references = await env.DB.prepare(`
-      SELECT
-        "table" AS parent_table,
-        "from" AS child_column
-      FROM pragma_foreign_key_list('${escapedTableName}')
-      WHERE "table" IN ('archive_records', 'universes')
-    `)
-      .all<ForeignKeyReference>();
-
-    for (const reference of references.results) {
-      if (
-        table.name === "universes" &&
-        reference.parent_table === "archive_records"
-      ) {
-        continue;
-      }
-
-      if (!reference.child_column) continue;
-
-      const sql = `
-        SELECT COUNT(*) AS total
-        FROM ${quoteIdentifier(table.name)}
-        WHERE ${quoteIdentifier(reference.child_column)} = ?
-      `;
-
-      checks.push(
-        env.DB.prepare(sql)
-          .bind(id)
-          .first<{ total: number }>()
-          .then((result) => {
-            const total = result?.total ?? 0;
-
-            return total > 0
-              ? {
-                  label: `${table.name}.${reference.child_column}`,
-                  total,
-                }
-              : null;
-          }),
-      );
-    }
-  }
-
-  const results = await Promise.all(checks);
-
-  return results.filter(
-    (item): item is { label: string; total: number } =>
-      item !== null,
-  );
-}
-
 async function getUniverseDependencies(
   env: Env,
   id: string,
 ): Promise<Array<{ label: string; total: number }>> {
-  const staticResults = await Promise.all(
+  const results = await Promise.all(
     UNIVERSE_DEPENDENCIES.map(async (dependency) => {
       const statement = env.DB.prepare(dependency.sql);
 
       const result = dependency.sql.includes(
         "source_record_id = ? OR target_record_id = ?",
+      ) ||
+      dependency.sql.includes(
+        "record_id = ? OR related_record_id = ?",
       )
         ? await statement.bind(id, id).first<{ total: number }>()
         : await statement.bind(id).first<{ total: number }>();
@@ -918,15 +861,7 @@ async function getUniverseDependencies(
     }),
   );
 
-  const foreignKeyResults =
-    await getForeignKeyDependencies(env, id);
-
-  const combined = [
-    ...staticResults,
-    ...foreignKeyResults,
-  ];
-
-  return combined.filter((item) => item.total > 0);
+  return results.filter((item) => item.total > 0);
 }
 
 async function checkUniverseDeletion(
@@ -949,14 +884,14 @@ async function checkUniverseDeletion(
         title: existing.title,
         status: existing.status,
       },
-      can_delete: dependencies.length === 0,
-      checked_dependency_count:
-        UNIVERSE_DEPENDENCIES.length,
-      checked_foreign_key_relationships: true,
+      can_delete: false,
+      known_dependencies_clear: dependencies.length === 0,
+      deletion_enabled: false,
+      checked_dependency_count: UNIVERSE_DEPENDENCIES.length,
       dependencies,
-      message: dependencies.length === 0
-        ? "No linked records were found. This universe appears safe to delete."
-        : "Linked records were found. This universe cannot be safely deleted.",
+      message: dependencies.length > 0
+        ? "Linked records were found. This universe cannot be safely deleted."
+        : "The known linked-record checks are clear. Permanent deletion remains disabled until all database relationships have been verified.",
     });
   } catch (error) {
     return jsonError(
@@ -972,97 +907,17 @@ async function checkUniverseDeletion(
 }
 
 /*
- * Permanent deletion:
- * - Requires an exact title confirmation.
- * - Only targets archive records of type universe.
- * - Rechecks all known and foreign-key dependencies.
- * - Refuses deletion if any check fails.
- * - Returns an error if the database refuses the deletion.
+ * Permanent deletion is intentionally disabled.
+ *
+ * Some database relationships have not yet been verified.
+ * This prevents a deletion from cascading into records that
+ * have not been included in the explicit dependency checks.
  */
-async function deleteUniverse(
-  request: Request,
-  env: Env,
-  id: string,
-): Promise<Response> {
-  const existing = await getUniverse(env, id);
-
-  if (!existing) {
-    return jsonError("Universe not found.", 404);
-  }
-
-  let body: Record<string, unknown>;
-
-  try {
-    body = await request.json() as Record<string, unknown>;
-  } catch {
-    return jsonError(
-      "A confirmation request is required.",
-      400,
-    );
-  }
-
-  if (
-    typeof body.confirm_title !== "string" ||
-    body.confirm_title !== existing.title
-  ) {
-    return jsonError(
-      "The confirmation title does not match. Nothing was deleted.",
-      400,
-    );
-  }
-
-  try {
-    const dependencies = await getUniverseDependencies(env, id);
-
-    if (dependencies.length > 0) {
-      return jsonError(
-        "This universe has linked records and cannot be deleted.",
-        409,
-        { dependencies },
-      );
-    }
-
-    const stillExists = await getUniverse(env, id);
-
-    if (!stillExists || stillExists.title !== existing.title) {
-      return jsonError(
-        "The universe changed during the deletion check. Nothing was deleted.",
-        409,
-      );
-    }
-
-    const result = await env.DB.prepare(`
-      DELETE FROM archive_records
-      WHERE id = ?
-        AND record_type = 'universe'
-        AND EXISTS (
-          SELECT 1
-          FROM universes
-          WHERE universes.record_id = archive_records.id
-        )
-    `)
-      .bind(id)
-      .run();
-
-    if ((result.meta.changes ?? 0) !== 1) {
-      return jsonError(
-        "The universe was not deleted. It may have changed or already been removed.",
-        409,
-      );
-    }
-
-    return Response.json({
-      status: "deleted",
-      id,
-      title: existing.title,
-      message: "The universe was permanently deleted.",
-    });
-  } catch {
-    return jsonError(
-      "The database refused the deletion or a safety check failed. No successful deletion was confirmed.",
-      409,
-    );
-  }
+async function deleteUniverse(): Promise<Response> {
+  return jsonError(
+    "Permanent universe deletion is temporarily disabled while database relationships are being verified. Nothing was deleted.",
+    423,
+  );
 }
 
 export default {
@@ -1216,11 +1071,7 @@ export default {
         }
 
         if (request.method === "DELETE") {
-          return await deleteUniverse(
-            request,
-            env,
-            id,
-          );
+          return await deleteUniverse();
         }
 
         return jsonError("Method not allowed.", 405);
@@ -1314,3 +1165,4 @@ export default {
     return new Response("Not found", { status: 404 });
   },
 };
+
