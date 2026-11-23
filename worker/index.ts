@@ -956,13 +956,17 @@ async function checkUniverseDeletion(
         ? "No linked records were found. This universe appears safe to delete."
         : "Linked records were found. This universe cannot be safely deleted.",
     });
-  } catch {
+    } catch (error) {
     return jsonError(
-      "The universe could not be checked safely. No records were changed.",
+      "The universe check failed.",
       500,
+      {
+        debug: error instanceof Error
+          ? error.message
+          : String(error),
+      },
     );
   }
-}
 
 /*
  * Permanent deletion:
