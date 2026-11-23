@@ -9,6 +9,58 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
+    // Admin overview statistics
+    // This route is protected by Cloudflare Access under /admin.
+    if (url.pathname === "/admin/api/overview") {
+      if (request.method !== "GET") {
+        return Response.json(
+          { error: "Method not allowed." },
+          { status: 405 },
+        );
+      }
+
+      try {
+        const [
+          universes,
+          characters,
+          works,
+          media,
+        ] = await Promise.all([
+          env.DB.prepare(
+            "SELECT COUNT(*) AS total FROM universes",
+          ).first<{ total: number }>(),
+
+          env.DB.prepare(
+            "SELECT COUNT(*) AS total FROM characters",
+          ).first<{ total: number }>(),
+
+          env.DB.prepare(
+            "SELECT COUNT(*) AS total FROM works",
+          ).first<{ total: number }>(),
+
+          env.DB.prepare(
+            "SELECT COUNT(*) AS total FROM media_assets",
+          ).first<{ total: number }>(),
+        ]);
+
+        return Response.json({
+          status: "online",
+          statistics: {
+            universes: universes?.total ?? 0,
+            characters: characters?.total ?? 0,
+            works: works?.total ?? 0,
+            media: media?.total ?? 0,
+          },
+        });
+      } catch {
+        return Response.json({
+          status: "error",
+          message: "Could not retrieve archive statistics.",
+        }, { status: 500 });
+      }
+    }
+
+    // General backend health
     if (url.pathname === "/api/health") {
       try {
         const result = await env.DB
@@ -30,6 +82,7 @@ export default {
       }
     }
 
+    // Media storage health
     if (url.pathname === "/api/storage/health") {
       if (request.method !== "GET") {
         return Response.json(
@@ -56,6 +109,7 @@ export default {
       }
     }
 
+    // Backup storage health
     if (url.pathname === "/api/backups/health") {
       if (request.method !== "GET") {
         return Response.json(
