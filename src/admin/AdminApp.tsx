@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "./admin.css";
 
 const navigation = [
@@ -18,9 +18,58 @@ const navigation = [
   { id: "settings", label: "Settings", icon: "⚙" },
 ];
 
+type OverviewStatistics = {
+  universes: number;
+  characters: number;
+  works: number;
+  media: number;
+};
+
 function AdminApp() {
   const [activeSection, setActiveSection] = useState("overview");
   const [menuOpen, setMenuOpen] = useState(false);
+
+  const [statistics, setStatistics] =
+    useState<OverviewStatistics | null>(null);
+
+  const [statsError, setStatsError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadStatistics() {
+      try {
+        const response = await fetch("/admin/api/overview");
+
+        if (!response.ok) {
+          throw new Error("Statistics could not be loaded.");
+        }
+
+        const data = await response.json() as {
+          status: string;
+          statistics: OverviewStatistics;
+        };
+
+        if (data.status !== "online") {
+          throw new Error("Statistics are unavailable.");
+        }
+
+        if (active) {
+          setStatistics(data.statistics);
+        }
+      } catch {
+        if (active) {
+          setStatsError(true);
+        }
+      }
+    }
+
+    loadStatistics();
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const activeItem = navigation.find(
     (item) => item.id === activeSection,
@@ -129,16 +178,41 @@ function AdminApp() {
 
                 <div className="admin-stat-grid">
                   {[
-                    "Universes",
-                    "Characters",
-                    "Writing entries",
-                    "Media assets",
-                  ].map((label) => (
-                    <article className="admin-stat-card" key={label}>
-                      <span className="admin-stat-label">{label}</span>
-                      <span className="admin-stat-value">—</span>
+                    {
+                      label: "Universes",
+                      value: statistics?.universes,
+                    },
+                    {
+                      label: "Characters",
+                      value: statistics?.characters,
+                    },
+                    {
+                      label: "Writing entries",
+                      value: statistics?.works,
+                    },
+                    {
+                      label: "Media assets",
+                      value: statistics?.media,
+                    },
+                  ].map((item) => (
+                    <article
+                      className="admin-stat-card"
+                      key={item.label}
+                    >
+                      <span className="admin-stat-label">
+                        {item.label}
+                      </span>
+
+                      <span className="admin-stat-value">
+                        {item.value ?? "—"}
+                      </span>
+
                       <span className="admin-stat-caption">
-                        Awaiting archive data
+                        {statistics
+                          ? "In your archive"
+                          : statsError
+                            ? "Unable to load data"
+                            : "Loading archive data"}
                       </span>
                     </article>
                   ))}
@@ -147,12 +221,25 @@ function AdminApp() {
 
               <section className="admin-overview-section">
                 <h2>Quick access</h2>
+
                 <div className="admin-quick-grid">
                   {[
-                    { id: "universes", label: "Manage universes" },
-                    { id: "characters", label: "Manage characters" },
-                    { id: "writing", label: "Open writing library" },
-                    { id: "media", label: "Open media library" },
+                    {
+                      id: "universes",
+                      label: "Manage universes",
+                    },
+                    {
+                      id: "characters",
+                      label: "Manage characters",
+                    },
+                    {
+                      id: "writing",
+                      label: "Open writing library",
+                    },
+                    {
+                      id: "media",
+                      label: "Open media library",
+                    },
                   ].map((item) => (
                     <button
                       type="button"
@@ -169,6 +256,7 @@ function AdminApp() {
 
               <section className="admin-overview-section">
                 <h2>Recently edited</h2>
+
                 <div className="admin-empty-panel">
                   <span className="admin-empty-icon">✧</span>
                   <p>
