@@ -69,13 +69,10 @@ const VISIBILITIES = [
 
 /*
  * Explicit dependency checks.
+ * These checks avoid sqlite_master and PRAGMA access.
  *
- * These checks avoid sqlite_master and PRAGMA metadata
- * inspection because the Worker is not authorised
- * to perform those operations.
- *
- * Permanent deletion remains disabled while the full
- * relationship structure is being verified.
+ * Deletion is permitted only when every checked
+ * relationship is empty.
  */
 const UNIVERSE_DEPENDENCIES: DependencyCheck[] = [
   // Direct universe relationships
@@ -116,7 +113,7 @@ const UNIVERSE_DEPENDENCIES: DependencyCheck[] = [
     sql: "SELECT COUNT(*) AS total FROM content_warning_definitions WHERE universe_id = ?",
   },
 
-  // Existing archive-record relationships
+  // Archive-record relationships
   {
     label: "Archive references",
     sql: "SELECT COUNT(*) AS total FROM archive_references WHERE source_record_id = ? OR target_record_id = ?",
@@ -194,7 +191,7 @@ const UNIVERSE_DEPENDENCIES: DependencyCheck[] = [
     sql: "SELECT COUNT(*) AS total FROM integrity_issues WHERE record_id = ? OR related_record_id = ?",
   },
 
-  // Additional relationships discovered in the database
+  // Additional archive-record relationships
   {
     label: "Character records",
     sql: "SELECT COUNT(*) AS total FROM characters WHERE record_id = ?",
@@ -222,6 +219,10 @@ const UNIVERSE_DEPENDENCIES: DependencyCheck[] = [
   {
     label: "Literature series",
     sql: "SELECT COUNT(*) AS total FROM literature_series WHERE record_id = ?",
+  },
+  {
+    label: "Literature works",
+    sql: "SELECT COUNT(*) AS total FROM literature_works WHERE record_id = ?",
   },
   {
     label: "Publication approvals",
@@ -263,8 +264,12 @@ const UNIVERSE_DEPENDENCIES: DependencyCheck[] = [
     label: "Timeline subject references",
     sql: "SELECT COUNT(*) AS total FROM world_timelines WHERE subject_record_id = ?",
   },
+  {
+    label: "Worldbuilding aliases",
+    sql: "SELECT COUNT(*) AS total FROM worldbuilding_entry_aliases WHERE entry_record_id = ?",
+  },
 
-  // Additional subtype record references
+  // Subtype record references
   {
     label: "Character version records",
     sql: "SELECT COUNT(*) AS total FROM character_versions WHERE record_id = ?",
@@ -970,6 +975,7 @@ async function checkUniverseDeletion(
 
   try {
     const dependencies = await getUniverseDependencies(env, id);
+    const canDelete = dependencies.length === 0;
 
     return Response.json({
       status: "checked",
@@ -978,14 +984,14 @@ async function checkUniverseDeletion(
         title: existing.title,
         status: existing.status,
       },
-      can_delete: false,
-      known_dependencies_clear: dependencies.length === 0,
-      deletion_enabled: false,
+      can_delete: canDelete,
+      known_dependencies_clear: canDelete,
+      deletion_enabled: canDelete,
       checked_dependency_count: UNIVERSE_DEPENDENCIES.length,
       dependencies,
-      message: dependencies.length > 0
-        ? "Linked records were found. This universe cannot be safely deleted."
-        : "The expanded linked-record checks are clear. Permanent deletion remains disabled while indirect database relationships are being verified.",
+      message: canDelete
+        ? "All checked relationships are clear. This empty universe can be deleted."
+        : "Linked records were found. This universe cannot be deleted until those links are resolved.",
     });
   } catch (error) {
     return jsonError(
@@ -1001,17 +1007,81 @@ async function checkUniverseDeletion(
 }
 
 /*
- * Permanent deletion is intentionally disabled.
+ * Delete only an empty universe.
  *
- * Some database relationships may exist indirectly
- * through other records. This prevents deletion until
- * the full relationship structure has been verified.
+ * The database performs its configured foreign-key actions.
+ * Media files in R2 are never deleted by this function.
  */
-async function deleteUniverse(): Promise<Response> {
-  return jsonError(
-    "Permanent universe deletion is temporarily disabled while database relationships are being verified. Nothing was deleted.",
-    423,
-  );
+async function deleteUniverse(
+  env: Env,
+  id: string,
+): Promise<Response> {
+  const existing = await getUniverse(env, id);
+
+  if (!existing) {
+    return jsonError("Universe not found.", 404);
+  }
+
+  try {
+    // Recheck immediately before deletion.
+    const dependencies = await getUniverseDependencies(env, id);
+
+    if (dependencies.length > 0) {
+      return jsonError(
+        "This universe has linked records and cannot be deleted.",
+        409,
+        {
+          can_delete: false,
+          dependencies,
+        },
+      );
+    }
+
+    // Delete the main record. Its configured database
+    // foreign-key actions handle the associated universe row.
+    const result = await env.DB.prepare(`
+      DELETE FROM archive_records
+      WHERE id = ?
+        AND record_type = 'universe'
+    `)
+      .bind(id)
+      .run();
+
+    if (result.meta.changes !== 1) {
+      return jsonError(
+        "The universe was not deleted. It may have already been removed.",
+        409,
+      );
+    }
+
+    const remaining = await getUniverse(env, id);
+
+    if (remaining) {
+      return jsonError(
+        "The deletion could not be verified. Please check the archive before retrying.",
+        500,
+      );
+    }
+
+    return Response.json({
+      status: "deleted",
+      deleted: {
+        id: existing.id,
+        title: existing.title,
+      },
+      message: "The empty universe was permanently deleted. Media storage was not modified.",
+    });
+  } catch (error) {
+    return jsonError(
+      "The database prevented deletion. No successful deletion was confirmed.",
+      409,
+      {
+        debug: error instanceof Error
+          ? error.message
+          : String(error),
+      },
+    );
+  }
 }
 
 export default {
@@ -1165,7 +1235,7 @@ export default {
         }
 
         if (request.method === "DELETE") {
-          return await deleteUniverse();
+          return await deleteUniverse(env, id);
         }
 
         return jsonError("Method not allowed.", 405);
@@ -1259,3 +1329,4 @@ export default {
     return new Response("Not found", { status: 404 });
   },
 };
+
