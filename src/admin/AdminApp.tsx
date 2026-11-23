@@ -1,5 +1,8 @@
 
 import { useState } from "react";
+import "./admin.css";
+
+const navigation = [
 
 const navigation = [
   { id: "overview", label: "Overview", icon: "⌂" },
