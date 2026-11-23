@@ -55,6 +55,17 @@ type UniverseForm = {
   sort_order: string;
 };
 
+type DeletionCheck = {
+  can_delete?: boolean;
+  deletion_enabled?: boolean;
+  dependencies?: Array<{
+    name?: string;
+    count?: number;
+    [key: string]: unknown;
+  }>;
+  message?: string;
+};
+
 const emptyUniverseForm: UniverseForm = {
   title: "",
   category: "",
@@ -110,6 +121,14 @@ function AdminApp() {
 
   const [archiveTarget, setArchiveTarget] = useState<Universe | null>(null);
 
+  const [deletionCheck, setDeletionCheck] =
+    useState<DeletionCheck | null>(null);
+  const [deletionCheckLoading, setDeletionCheckLoading] = useState(false);
+  const [deletionCheckError, setDeletionCheckError] = useState("");
+  const [deleteConfirmationOpen, setDeleteConfirmationOpen] = useState(false);
+  const [deletingUniverse, setDeletingUniverse] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+
   async function loadStatistics() {
     try {
       const response = await fetch("/admin/api/overview");
@@ -157,6 +176,36 @@ function AdminApp() {
     }
   }
 
+  async function loadDeletionCheck(universe: Universe) {
+    setDeletionCheck(null);
+    setDeletionCheckError("");
+    setDeletionCheckLoading(true);
+
+    try {
+      const response = await fetch(
+        `/admin/api/universes/${encodeURIComponent(universe.id)}/deletion-check`
+      );
+
+      const data = await response.json() as DeletionCheck & {
+        message?: string;
+      };
+
+      if (!response.ok) {
+        throw new Error(data.message || "The deletion check could not be completed.");
+      }
+
+      setDeletionCheck(data);
+    } catch (error) {
+      setDeletionCheckError(
+        error instanceof Error
+          ? error.message
+          : "The deletion check could not be completed."
+      );
+    } finally {
+      setDeletionCheckLoading(false);
+    }
+  }
+
   useEffect(() => {
     void loadStatistics();
   }, []);
@@ -201,6 +250,10 @@ function AdminApp() {
     setUniverseForm(emptyUniverseForm);
     setFormError("");
     setActionMessage("");
+    setDeletionCheck(null);
+    setDeletionCheckError("");
+    setDeleteError("");
+    setDeleteConfirmationOpen(false);
     setEditorOpen(true);
   }
 
@@ -209,14 +262,18 @@ function AdminApp() {
     setUniverseForm(toUniverseForm(universe));
     setFormError("");
     setActionMessage("");
+    setDeleteError("");
+    setDeleteConfirmationOpen(false);
     setEditorOpen(true);
+    void loadDeletionCheck(universe);
   }
 
   function closeEditor() {
-    if (savingUniverse) return;
+    if (savingUniverse || deletingUniverse) return;
     setEditorOpen(false);
     setEditingUniverse(null);
     setFormError("");
+    setDeleteConfirmationOpen(false);
   }
 
   function updateForm<K extends keyof UniverseForm>(
@@ -324,6 +381,51 @@ function AdminApp() {
       setArchiveTarget(null);
     }
   }
+
+  async function deleteUniverse() {
+    if (!editingUniverse || deletingUniverse) return;
+
+    setDeletingUniverse(true);
+    setDeleteError("");
+
+    try {
+      const response = await fetch(
+        `/admin/api/universes/${encodeURIComponent(editingUniverse.id)}`,
+        { method: "DELETE" }
+      );
+
+      const data = await response.json() as {
+        status?: string;
+        message?: string;
+      };
+
+      if (!response.ok || data.status !== "deleted") {
+        throw new Error(data.message || "The universe could not be deleted.");
+      }
+
+      const deletedTitle = editingUniverse.title;
+
+      setDeleteConfirmationOpen(false);
+      setEditorOpen(false);
+      setEditingUniverse(null);
+      setDeletionCheck(null);
+      setActionMessage(`“${deletedTitle}” has been permanently deleted.`);
+
+      await Promise.all([loadUniverses(), loadStatistics()]);
+    } catch (error) {
+      setDeleteError(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong while deleting the universe."
+      );
+    } finally {
+      setDeletingUniverse(false);
+    }
+  }
+
+  const deletionAllowed =
+    deletionCheck?.can_delete === true &&
+    deletionCheck?.deletion_enabled === true;
 
   return (
     <div className="admin-shell">
@@ -647,15 +749,14 @@ function AdminApp() {
                 <h2 id="universe-editor-title">
                   {editingUniverse ? "Edit universe" : "Create a universe"}
                 </h2>
-                <p>
-                  You can change these details whenever you like.
-                </p>
+                <p>You can change these details whenever you like.</p>
               </div>
               <button
                 type="button"
                 className="universe-close-button"
                 onClick={closeEditor}
                 aria-label="Close editor"
+                disabled={savingUniverse || deletingUniverse}
               >
                 ×
               </button>
@@ -758,14 +859,14 @@ function AdminApp() {
                   type="button"
                   className="universe-cancel-button"
                   onClick={closeEditor}
-                  disabled={savingUniverse}
+                  disabled={savingUniverse || deletingUniverse}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   className="universe-primary-button"
-                  disabled={savingUniverse}
+                  disabled={savingUniverse || deletingUniverse}
                 >
                   {savingUniverse
                     ? "Saving..."
@@ -775,6 +876,109 @@ function AdminApp() {
                 </button>
               </footer>
             </form>
+
+            {editingUniverse && (
+              <section className="universe-delete-section">
+                <h3>Danger zone</h3>
+                <p>
+                  Permanently delete this universe. This cannot be undone.
+                  The archive will check for linked records before allowing deletion.
+                </p>
+
+                {deletionCheckLoading && (
+                  <p role="status">Checking whether this universe can be deleted...</p>
+                )}
+
+                {deletionCheckError && (
+                  <div className="universe-error" role="alert">
+                    {deletionCheckError}
+                    <button
+                      type="button"
+                      onClick={() => void loadDeletionCheck(editingUniverse)}
+                    >
+                      Try again
+                    </button>
+                  </div>
+                )}
+
+                {!deletionCheckLoading && deletionCheck && (
+                  <p role="status">
+                    {deletionAllowed
+                      ? "No linked records found. This universe is eligible for deletion."
+                      : `Deletion is unavailable. ${
+                          deletionCheck.dependencies?.length
+                            ? `${deletionCheck.dependencies.length} dependency checks reported linked records.`
+                            : "The backend has not approved deletion."
+                        }`}
+                  </p>
+                )}
+
+                {deleteError && (
+                  <div className="universe-error" role="alert">
+                    {deleteError}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  className="universe-danger-button"
+                  disabled={
+                    !deletionAllowed ||
+                    deletionCheckLoading ||
+                    deletingUniverse ||
+                    savingUniverse
+                  }
+                  onClick={() => {
+                    setDeleteError("");
+                    setDeleteConfirmationOpen(true);
+                  }}
+                >
+                  {deletingUniverse
+                    ? "Deleting..."
+                    : deletionCheckLoading
+                      ? "Checking..."
+                      : "Delete universe"}
+                </button>
+              </section>
+            )}
+          </section>
+        </div>
+      )}
+
+      {deleteConfirmationOpen && editingUniverse && (
+        <div className="universe-modal-backdrop">
+          <section
+            className="universe-confirm-dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-dialog-title"
+          >
+            <span className="admin-eyebrow">PERMANENT DELETION</span>
+            <h2 id="delete-dialog-title">Delete this universe?</h2>
+            <p>
+              You are about to permanently delete <strong>{editingUniverse.title}</strong>.
+              This cannot be undone. The archive will remove the universe record
+              and apply its configured database relationships. Media files in
+              storage will not be deleted.
+            </p>
+            <div className="universe-form-actions">
+              <button
+                type="button"
+                className="universe-cancel-button"
+                disabled={deletingUniverse}
+                onClick={() => setDeleteConfirmationOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="universe-danger-button"
+                disabled={deletingUniverse}
+                onClick={() => void deleteUniverse()}
+              >
+                {deletingUniverse ? "Deleting..." : "Yes, permanently delete"}
+              </button>
+            </div>
           </section>
         </div>
       )}
