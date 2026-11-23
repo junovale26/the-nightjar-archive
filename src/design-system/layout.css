@@ -77,7 +77,7 @@
 .na-stack--none { gap: 0; }
 .na-stack--small { gap: var(--na-space-2); }
 .na-stack--medium { gap: var(--na-space-4); }
-.na-stack--large { gap: var(--na-space-7); }
+.na-stack--large { gap: var(--na-space-8); }
 
 /* CLUSTER */
 
