@@ -19,8 +19,58 @@ interface AccessJwks {
   keys: AccessJwk[];
 }
 
+interface AccessClaims {
+  iss?: string;
+  aud?: string | string[];
+  exp?: number;
+  nbf?: number;
+  email?: string;
+}
+
+interface UniverseRecord {
+  id: string;
+  record_type: string;
+  title: string;
+  slug: string | null;
+  status: string;
+  visibility: string;
+  summary: string | null;
+  created_at: string;
+  updated_at: string;
+  published_at: string | null;
+  archived_at: string | null;
+  category: string | null;
+  description: string | null;
+  sort_order: number;
+  theme_key: string | null;
+  settings_json: string;
+}
+
 let cachedAccessKeys: AccessJwk[] | null = null;
 let accessKeysCachedAt = 0;
+
+const STATUSES = [
+  "draft",
+  "ready",
+  "published",
+  "archived",
+] as const;
+
+const VISIBILITIES = [
+  "private",
+  "unlisted",
+  "public",
+] as const;
+
+function jsonError(
+  message: string,
+  status: number,
+): Response {
+  return Response.json(
+    { status: "error", message },
+    { status },
+  );
+}
 
 function decodeBase64Url(value: string): Uint8Array {
   const base64 = value
@@ -75,17 +125,17 @@ async function getAccessKeys(
 
 async function verifyAccessToken(
   request: Request,
-): Promise<boolean> {
+): Promise<AccessClaims | null> {
   try {
     const token = request.headers.get(
       "Cf-Access-Jwt-Assertion",
     );
 
-    if (!token) return false;
+    if (!token) return null;
 
     const parts = token.split(".");
 
-    if (parts.length !== 3) return false;
+    if (parts.length !== 3) return null;
 
     const header = JSON.parse(
       new TextDecoder().decode(
@@ -97,14 +147,14 @@ async function verifyAccessToken(
       new TextDecoder().decode(
         decodeBase64Url(parts[1]),
       ),
-    ) as Record<string, unknown>;
+    ) as AccessClaims;
 
-    if (header.alg !== "RS256") return false;
-    if (typeof header.kid !== "string") return false;
-
-    if (claims.iss !== ACCESS_ISSUER) return false;
+    if (header.alg !== "RS256") return null;
+    if (typeof header.kid !== "string") return null;
+    if (claims.iss !== ACCESS_ISSUER) return null;
 
     const audience = claims.aud;
+
     const audienceIsValid =
       audience === ACCESS_AUDIENCE ||
       (
@@ -112,20 +162,22 @@ async function verifyAccessToken(
         audience.includes(ACCESS_AUDIENCE)
       );
 
-    if (!audienceIsValid) return false;
+    if (!audienceIsValid) return null;
+
+    const now = Math.floor(Date.now() / 1000);
 
     if (
       typeof claims.exp !== "number" ||
-      claims.exp <= Math.floor(Date.now() / 1000)
+      claims.exp <= now
     ) {
-      return false;
+      return null;
     }
 
     if (
       typeof claims.nbf === "number" &&
-      claims.nbf > Math.floor(Date.now() / 1000)
+      claims.nbf > now
     ) {
-      return false;
+      return null;
     }
 
     let keys = await getAccessKeys();
@@ -142,7 +194,7 @@ async function verifyAccessToken(
       );
     }
 
-    if (!signingKey) return false;
+    if (!signingKey) return null;
 
     const publicKey = await crypto.subtle.importKey(
       "jwk",
@@ -161,15 +213,571 @@ async function verifyAccessToken(
       `${parts[0]}.${parts[1]}`,
     );
 
-    return await crypto.subtle.verify(
+    const valid = await crypto.subtle.verify(
       "RSASSA-PKCS1-v1_5",
       publicKey,
       signature,
       signedContent,
     );
+
+    return valid ? claims : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+function slugify(value: string): string {
+  return value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 100) || "universe";
+}
+
+async function uniqueSlug(
+  env: Env,
+  requestedSlug: string,
+  excludeId?: string,
+): Promise<string> {
+  const base = slugify(requestedSlug);
+
+  for (let attempt = 1; attempt <= 100; attempt++) {
+    const candidate =
+      attempt === 1 ? base : `${base}-${attempt}`;
+
+    let query = env.DB.prepare(
+      "SELECT id FROM archive_records WHERE slug = ?",
+    ).bind(candidate);
+
+    if (excludeId) {
+      query = env.DB.prepare(
+        "SELECT id FROM archive_records WHERE slug = ? AND id <> ?",
+      ).bind(candidate, excludeId);
+    }
+
+    const existing = await query.first<{ id: string }>();
+
+    if (!existing) return candidate;
+  }
+
+  return `${base}-${crypto.randomUUID().slice(0, 8)}`;
+}
+
+async function getUniverse(
+  env: Env,
+  id: string,
+): Promise<UniverseRecord | null> {
+  return env.DB.prepare(`
+    SELECT
+      ar.id,
+      ar.record_type,
+      ar.title,
+      ar.slug,
+      ar.status,
+      ar.visibility,
+      ar.summary,
+      ar.created_at,
+      ar.updated_at,
+      ar.published_at,
+      ar.archived_at,
+      u.category,
+      u.description,
+      u.sort_order,
+      u.theme_key,
+      u.settings_json
+    FROM archive_records ar
+    INNER JOIN universes u
+      ON u.record_id = ar.id
+    WHERE ar.id = ?
+      AND ar.record_type = 'universe'
+  `)
+    .bind(id)
+    .first<UniverseRecord>();
+}
+
+async function listUniverses(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const url = new URL(request.url);
+  const status = url.searchParams.get("status");
+  const search = url.searchParams.get("q")?.trim();
+
+  if (
+    status &&
+    !STATUSES.includes(status as typeof STATUSES[number])
+  ) {
+    return jsonError("Invalid status filter.", 400);
+  }
+
+  let sql = `
+    SELECT
+      ar.id,
+      ar.record_type,
+      ar.title,
+      ar.slug,
+      ar.status,
+      ar.visibility,
+      ar.summary,
+      ar.created_at,
+      ar.updated_at,
+      ar.published_at,
+      ar.archived_at,
+      u.category,
+      u.description,
+      u.sort_order,
+      u.theme_key,
+      u.settings_json
+    FROM archive_records ar
+    INNER JOIN universes u
+      ON u.record_id = ar.id
+    WHERE ar.record_type = 'universe'
+  `;
+
+  const params: string[] = [];
+
+  if (status) {
+    sql += " AND ar.status = ?";
+    params.push(status);
+  }
+
+  if (search) {
+    sql += " AND (ar.title LIKE ? OR ar.description LIKE ?)";
+    params.push(`%${search}%`, `%${search}%`);
+  }
+
+  sql += " ORDER BY u.sort_order ASC, ar.title COLLATE NOCASE ASC";
+
+  const result = await env.DB.prepare(sql)
+    .bind(...params)
+    .all<UniverseRecord>();
+
+  return Response.json({
+    status: "online",
+    universes: result.results,
+    total: result.results.length,
+  });
+}
+
+async function createUniverse(
+  request: Request,
+  env: Env,
+  email: string | null,
+): Promise<Response> {
+  let body: Record<string, unknown>;
+
+  try {
+    body = await request.json() as Record<string, unknown>;
+  } catch {
+    return jsonError("Invalid JSON request body.", 400);
+  }
+
+  if (
+    typeof body.title !== "string" ||
+    !body.title.trim() ||
+    body.title.trim().length > 160
+  ) {
+    return jsonError(
+      "A title between 1 and 160 characters is required.",
+      400,
+    );
+  }
+
+  const title = body.title.trim();
+  const slug = await uniqueSlug(
+    env,
+    typeof body.slug === "string" && body.slug.trim()
+      ? body.slug
+      : title,
+  );
+
+  const status = body.status ?? "draft";
+  const visibility = body.visibility ?? "private";
+
+  if (!STATUSES.includes(status as typeof STATUSES[number])) {
+    return jsonError("Invalid publication status.", 400);
+  }
+
+  if (
+    !VISIBILITIES.includes(
+      visibility as typeof VISIBILITIES[number],
+    )
+  ) {
+    return jsonError("Invalid visibility setting.", 400);
+  }
+
+  if (
+    status === "published" &&
+    visibility === "private"
+  ) {
+    return jsonError(
+      "Published universes must be public or unlisted.",
+      400,
+    );
+  }
+
+  if (
+    visibility === "public" &&
+    status !== "published"
+  ) {
+    return jsonError(
+      "A public universe must have published status.",
+      400,
+    );
+  }
+
+  const category =
+    typeof body.category === "string"
+      ? body.category.trim().slice(0, 100) || null
+      : null;
+
+  const description =
+    typeof body.description === "string"
+      ? body.description.trim().slice(0, 10000) || null
+      : null;
+
+  const summary =
+    typeof body.summary === "string"
+      ? body.summary.trim().slice(0, 1000) || null
+      : null;
+
+  const themeKey =
+    typeof body.theme_key === "string"
+      ? body.theme_key.trim().slice(0, 100) || null
+      : null;
+
+  const sortOrder =
+    Number.isInteger(body.sort_order) &&
+    (body.sort_order as number) >= 0
+      ? Math.min(body.sort_order as number, 1000000)
+      : 0;
+
+  const settings =
+    body.settings !== null &&
+    typeof body.settings === "object" &&
+    !Array.isArray(body.settings)
+      ? body.settings
+      : {};
+
+  const settingsJson = JSON.stringify(settings);
+
+  if (settingsJson.length > 20000) {
+    return jsonError("Universe settings are too large.", 400);
+  }
+
+  const id = crypto.randomUUID();
+
+  await env.DB.batch([
+    env.DB.prepare(`
+      INSERT INTO archive_records (
+        id,
+        record_type,
+        title,
+        slug,
+        status,
+        visibility,
+        summary,
+        published_at,
+        archived_at,
+        created_by,
+        updated_by
+      )
+      VALUES (
+        ?,
+        'universe',
+        ?,
+        ?,
+        ?,
+        ?,
+        ?,
+        CASE WHEN ? = 'published'
+          THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+          ELSE NULL
+        END,
+        CASE WHEN ? = 'archived'
+          THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+          ELSE NULL
+        END,
+        ?,
+        ?
+      )
+    `).bind(
+      id,
+      title,
+      slug,
+      status,
+      status === "archived" ? "private" : visibility,
+      summary,
+      status,
+      status,
+      email,
+      email,
+    ),
+
+    env.DB.prepare(`
+      INSERT INTO universes (
+        record_id,
+        category,
+        description,
+        sort_order,
+        theme_key,
+        settings_json
+      )
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).bind(
+      id,
+      category,
+      description,
+      sortOrder,
+      themeKey,
+      settingsJson,
+    ),
+  ]);
+
+  const universe = await getUniverse(env, id);
+
+  return Response.json(
+    {
+      status: "created",
+      universe,
+    },
+    { status: 201 },
+  );
+}
+
+async function updateUniverse(
+  request: Request,
+  env: Env,
+  id: string,
+  email: string | null,
+): Promise<Response> {
+  const existing = await getUniverse(env, id);
+
+  if (!existing) {
+    return jsonError("Universe not found.", 404);
+  }
+
+  let body: Record<string, unknown>;
+
+  try {
+    body = await request.json() as Record<string, unknown>;
+  } catch {
+    return jsonError("Invalid JSON request body.", 400);
+  }
+
+  const title =
+    body.title === undefined
+      ? existing.title
+      : typeof body.title === "string"
+        ? body.title.trim()
+        : "";
+
+  if (!title || title.length > 160) {
+    return jsonError("Invalid universe title.", 400);
+  }
+
+  const slug = body.slug === undefined
+    ? existing.slug ?? slugify(title)
+    : typeof body.slug === "string" && body.slug.trim()
+      ? body.slug
+      : title;
+
+  const finalSlug = await uniqueSlug(env, slug, id);
+
+  const status = body.status ?? existing.status;
+  const visibility = body.visibility ?? existing.visibility;
+
+  if (!STATUSES.includes(status as typeof STATUSES[number])) {
+    return jsonError("Invalid publication status.", 400);
+  }
+
+  if (
+    !VISIBILITIES.includes(
+      visibility as typeof VISIBILITIES[number],
+    )
+  ) {
+    return jsonError("Invalid visibility setting.", 400);
+  }
+
+  if (
+    status === "published" &&
+    visibility === "private"
+  ) {
+    return jsonError(
+      "Published universes must be public or unlisted.",
+      400,
+    );
+  }
+
+  if (
+    visibility === "public" &&
+    status !== "published"
+  ) {
+    return jsonError(
+      "A public universe must have published status.",
+      400,
+    );
+  }
+
+  const finalVisibility =
+    status === "archived" ? "private" : visibility;
+
+  const summary =
+    body.summary === undefined
+      ? existing.summary
+      : typeof body.summary === "string"
+        ? body.summary.trim().slice(0, 1000) || null
+        : null;
+
+  const category =
+    body.category === undefined
+      ? existing.category
+      : typeof body.category === "string"
+        ? body.category.trim().slice(0, 100) || null
+        : null;
+
+  const description =
+    body.description === undefined
+      ? existing.description
+      : typeof body.description === "string"
+        ? body.description.trim().slice(0, 10000) || null
+        : null;
+
+  const themeKey =
+    body.theme_key === undefined
+      ? existing.theme_key
+      : typeof body.theme_key === "string"
+        ? body.theme_key.trim().slice(0, 100) || null
+        : null;
+
+  const sortOrder =
+    body.sort_order === undefined
+      ? existing.sort_order
+      : Number.isInteger(body.sort_order) &&
+        (body.sort_order as number) >= 0
+        ? Math.min(body.sort_order as number, 1000000)
+        : null;
+
+  if (sortOrder === null) {
+    return jsonError("Invalid sort order.", 400);
+  }
+
+  let settingsJson = existing.settings_json;
+
+  if (body.settings !== undefined) {
+    if (
+      body.settings === null ||
+      typeof body.settings !== "object" ||
+      Array.isArray(body.settings)
+    ) {
+      return jsonError("Settings must be a JSON object.", 400);
+    }
+
+    settingsJson = JSON.stringify(body.settings);
+
+    if (settingsJson.length > 20000) {
+      return jsonError("Universe settings are too large.", 400);
+    }
+  }
+
+  await env.DB.batch([
+    env.DB.prepare(`
+      UPDATE archive_records
+      SET
+        title = ?,
+        slug = ?,
+        status = ?,
+        visibility = ?,
+        summary = ?,
+        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+        published_at = CASE
+          WHEN ? = 'published' AND status <> 'published'
+            THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+          ELSE published_at
+        END,
+        archived_at = CASE
+          WHEN ? = 'archived'
+            THEN COALESCE(
+              archived_at,
+              strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+            )
+          ELSE NULL
+        END,
+        updated_by = ?
+      WHERE id = ? AND record_type = 'universe'
+    `).bind(
+      title,
+      finalSlug,
+      status,
+      finalVisibility,
+      summary,
+      status,
+      status,
+      email,
+      id,
+    ),
+
+    env.DB.prepare(`
+      UPDATE universes
+      SET
+        category = ?,
+        description = ?,
+        sort_order = ?,
+        theme_key = ?,
+        settings_json = ?
+      WHERE record_id = ?
+    `).bind(
+      category,
+      description,
+      sortOrder,
+      themeKey,
+      settingsJson,
+      id,
+    ),
+  ]);
+
+  const universe = await getUniverse(env, id);
+
+  return Response.json({
+    status: "updated",
+    universe,
+  });
+}
+
+async function archiveUniverse(
+  env: Env,
+  id: string,
+  email: string | null,
+): Promise<Response> {
+  const existing = await getUniverse(env, id);
+
+  if (!existing) {
+    return jsonError("Universe not found.", 404);
+  }
+
+  await env.DB.prepare(`
+    UPDATE archive_records
+    SET
+      status = 'archived',
+      visibility = 'private',
+      archived_at = COALESCE(
+        archived_at,
+        strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+      ),
+      updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+      updated_by = ?
+    WHERE id = ? AND record_type = 'universe'
+  `)
+    .bind(email, id)
+    .run();
+
+  return Response.json({
+    status: "archived",
+    universe: await getUniverse(env, id),
+  });
 }
 
 export default {
@@ -178,29 +786,28 @@ export default {
     env: Env,
   ): Promise<Response> {
     const url = new URL(request.url);
+    const path = url.pathname;
 
-    // Independently authenticate all admin API requests.
-    if (url.pathname.startsWith("/admin/api/")) {
-      const authenticated = await verifyAccessToken(request);
+    // Authenticate all admin API requests.
+    let adminEmail: string | null = null;
 
-      if (!authenticated) {
-        return Response.json(
-          {
-            status: "error",
-            message: "Authentication required.",
-          },
-          { status: 401 },
-        );
+    if (path.startsWith("/admin/api/")) {
+      const claims = await verifyAccessToken(request);
+
+      if (!claims) {
+        return jsonError("Authentication required.", 401);
       }
+
+      adminEmail =
+        typeof claims.email === "string"
+          ? claims.email
+          : null;
     }
 
-    // Admin overview statistics
-    if (url.pathname === "/admin/api/overview") {
+    // Admin overview statistics.
+    if (path === "/admin/api/overview") {
       if (request.method !== "GET") {
-        return Response.json(
-          { error: "Method not allowed." },
-          { status: 405 },
-        );
+        return jsonError("Method not allowed.", 405);
       }
 
       try {
@@ -237,18 +844,99 @@ export default {
           },
         });
       } catch {
-        return Response.json(
-          {
-            status: "error",
-            message: "Could not retrieve archive statistics.",
-          },
-          { status: 500 },
+        return jsonError(
+          "Could not retrieve archive statistics.",
+          500,
         );
       }
     }
 
-    // General backend health
-    if (url.pathname === "/api/health") {
+    // Universes directory and creation.
+    if (path === "/admin/api/universes") {
+      try {
+        if (request.method === "GET") {
+          return await listUniverses(request, env);
+        }
+
+        if (request.method === "POST") {
+          return await createUniverse(
+            request,
+            env,
+            adminEmail,
+          );
+        }
+
+        return jsonError("Method not allowed.", 405);
+      } catch {
+        return jsonError(
+          "Could not process the universe request.",
+          500,
+        );
+      }
+    }
+
+    // Individual universe operations.
+    const universeMatch = path.match(
+      /^\/admin\/api\/universes\/([^/]+)(?:\/(archive))?$/,
+    );
+
+    if (universeMatch) {
+      let id: string;
+
+      try {
+        id = decodeURIComponent(universeMatch[1]);
+      } catch {
+        return jsonError("Invalid universe ID.", 400);
+      }
+
+      const archiveAction = universeMatch[2] === "archive";
+
+      try {
+        if (archiveAction) {
+          if (request.method !== "POST") {
+            return jsonError("Method not allowed.", 405);
+          }
+
+          return await archiveUniverse(
+            env,
+            id,
+            adminEmail,
+          );
+        }
+
+        if (request.method === "GET") {
+          const universe = await getUniverse(env, id);
+
+          if (!universe) {
+            return jsonError("Universe not found.", 404);
+          }
+
+          return Response.json({
+            status: "online",
+            universe,
+          });
+        }
+
+        if (request.method === "PATCH") {
+          return await updateUniverse(
+            request,
+            env,
+            id,
+            adminEmail,
+          );
+        }
+
+        return jsonError("Method not allowed.", 405);
+      } catch {
+        return jsonError(
+          "Could not process the universe request.",
+          500,
+        );
+      }
+    }
+
+    // General backend health.
+    if (path === "/api/health") {
       try {
         const result = await env.DB
           .prepare("SELECT 1 AS connected")
@@ -273,13 +961,10 @@ export default {
       }
     }
 
-    // Media storage health
-    if (url.pathname === "/api/storage/health") {
+    // Media storage health.
+    if (path === "/api/storage/health") {
       if (request.method !== "GET") {
-        return Response.json(
-          { error: "Method not allowed." },
-          { status: 405 },
-        );
+        return jsonError("Method not allowed.", 405);
       }
 
       try {
@@ -304,13 +989,10 @@ export default {
       }
     }
 
-    // Backup storage health
-    if (url.pathname === "/api/backups/health") {
+    // Backup storage health.
+    if (path === "/api/backups/health") {
       if (request.method !== "GET") {
-        return Response.json(
-          { error: "Method not allowed." },
-          { status: 405 },
-        );
+        return jsonError("Method not allowed.", 405);
       }
 
       try {
