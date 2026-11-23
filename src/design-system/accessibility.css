@@ -46,7 +46,7 @@ html {
   color: var(--na-colour-text);
   background: var(--na-colour-surface);
   border: 2px solid var(--na-colour-focus);
-  border-radius: var(--na-radius-medium);
+  border-radius: var(--na-radius-md);
   transform: translateY(-200%);
 }
 
