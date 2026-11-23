@@ -848,9 +848,9 @@ async function getForeignKeyDependencies(
       SELECT
         "table" AS parent_table,
         "from" AS child_column
-      FROM pragma_foreign_key_list(?)
+      FROM pragma_foreign_key_list('${table.name.replace(/'/g, "''")}')
       WHERE "table" IN ('archive_records', 'universes')
-    `)
+      `)
       .bind(table.name)
       .all<ForeignKeyReference>();
 
