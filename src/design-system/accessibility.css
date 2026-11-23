@@ -1,0 +1,82 @@
+
+/*
+ * THE NIGHTJAR ARCHIVE
+ * Design System — Accessibility
+ */
+
+/* KEYBOARD FOCUS */
+
+:focus-visible {
+  outline: 3px solid var(--na-colour-focus);
+  outline-offset: 3px;
+}
+
+/* Ensure focused elements aren't hidden behind sticky navigation */
+
+html {
+  scroll-padding-top: 6rem;
+}
+
+[id] {
+  scroll-margin-top: 6rem;
+}
+
+/* SCREEN READER UTILITIES */
+
+.na-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* SKIP NAVIGATION */
+
+.na-skip-link {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 9999;
+  padding: 0.75rem 1rem;
+  color: var(--na-colour-text);
+  background: var(--na-colour-surface);
+  border: 2px solid var(--na-colour-focus);
+  border-radius: var(--na-radius-medium);
+  transform: translateY(-200%);
+}
+
+.na-skip-link:focus {
+  transform: translateY(0);
+}
+
+/* TOUCH ACCESSIBILITY */
+
+.na-touch-target {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* TEXT SELECTION */
+
+::selection {
+  color: var(--na-colour-text);
+  background: var(--na-colour-primary-soft);
+}
+
+/* REDUCED MOTION */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
