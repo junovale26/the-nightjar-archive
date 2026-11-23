@@ -46,6 +46,11 @@ interface UniverseRecord {
   settings_json: string;
 }
 
+interface DependencyCheck {
+  label: string;
+  sql: string;
+}
+
 let cachedAccessKeys: AccessJwk[] | null = null;
 let accessKeysCachedAt = 0;
 
@@ -62,12 +67,109 @@ const VISIBILITIES = [
   "public",
 ] as const;
 
+// Every check must pass before a universe can be permanently deleted.
+const UNIVERSE_DEPENDENCIES: DependencyCheck[] = [
+  {
+    label: "Character versions",
+    sql: "SELECT COUNT(*) AS total FROM character_versions WHERE universe_id = ?",
+  },
+  {
+    label: "Worldbuilding entries",
+    sql: "SELECT COUNT(*) AS total FROM worldbuilding_entries WHERE universe_id = ?",
+  },
+  {
+    label: "World events",
+    sql: "SELECT COUNT(*) AS total FROM world_events WHERE universe_id = ?",
+  },
+  {
+    label: "Timelines",
+    sql: "SELECT COUNT(*) AS total FROM world_timelines WHERE universe_id = ?",
+  },
+  {
+    label: "Relationships",
+    sql: "SELECT COUNT(*) AS total FROM relationship_connections WHERE universe_id = ?",
+  },
+  {
+    label: "Custom tags",
+    sql: "SELECT COUNT(*) AS total FROM tags WHERE universe_id = ?",
+  },
+  {
+    label: "Custom categories",
+    sql: "SELECT COUNT(*) AS total FROM worldbuilding_categories WHERE universe_id = ?",
+  },
+  {
+    label: "Custom field definitions",
+    sql: "SELECT COUNT(*) AS total FROM custom_field_definitions WHERE scope_universe_id = ?",
+  },
+  {
+    label: "Content warning definitions",
+    sql: "SELECT COUNT(*) AS total FROM content_warning_definitions WHERE universe_id = ?",
+  },
+  {
+    label: "Archive references",
+    sql: "SELECT COUNT(*) AS total FROM archive_references WHERE source_record_id = ? OR target_record_id = ?",
+  },
+  {
+    label: "Record links",
+    sql: "SELECT COUNT(*) AS total FROM record_links WHERE source_record_id = ? OR target_record_id = ?",
+  },
+  {
+    label: "Media galleries",
+    sql: "SELECT COUNT(*) AS total FROM media_galleries WHERE owner_record_id = ?",
+  },
+  {
+    label: "Media associations",
+    sql: "SELECT COUNT(*) AS total FROM media_asset_links WHERE record_id = ?",
+  },
+  {
+    label: "Design assignments",
+    sql: "SELECT COUNT(*) AS total FROM design_assignments WHERE owner_record_id = ?",
+  },
+  {
+    label: "Discovery placements",
+    sql: "SELECT COUNT(*) AS total FROM discovery_section_items WHERE record_id = ?",
+  },
+  {
+    label: "Page placements",
+    sql: "SELECT COUNT(*) AS total FROM page_section_placements WHERE owner_record_id = ?",
+  },
+  {
+    label: "Search documents",
+    sql: "SELECT COUNT(*) AS total FROM search_documents WHERE record_id = ?",
+  },
+  {
+    label: "Search suggestions",
+    sql: "SELECT COUNT(*) AS total FROM search_suggestions WHERE target_record_id = ?",
+  },
+  {
+    label: "Community comments",
+    sql: "SELECT COUNT(*) AS total FROM community_comments WHERE record_id = ?",
+  },
+  {
+    label: "Community kudos",
+    sql: "SELECT COUNT(*) AS total FROM community_kudos WHERE record_id = ?",
+  },
+  {
+    label: "Content blocks",
+    sql: "SELECT COUNT(*) AS total FROM record_blocks WHERE record_id = ?",
+  },
+  {
+    label: "Activity log references",
+    sql: "SELECT COUNT(*) AS total FROM admin_activity_log WHERE target_record_id = ?",
+  },
+  {
+    label: "Notification references",
+    sql: "SELECT COUNT(*) AS total FROM admin_notifications WHERE target_record_id = ?",
+  },
+];
+
 function jsonError(
   message: string,
   status: number,
+  extra: Record<string, unknown> = {},
 ): Response {
   return Response.json(
-    { status: "error", message },
+    { status: "error", message, ...extra },
     { status },
   );
 }
@@ -780,6 +882,130 @@ async function archiveUniverse(
   });
 }
 
+// Check all known universe dependencies before permanent deletion.
+async function getUniverseDependencies(
+  env: Env,
+  id: string,
+): Promise<Array<{ label: string; total: number }>> {
+  const results = await Promise.all(
+    UNIVERSE_DEPENDENCIES.map(async (dependency) => {
+      const statement = env.DB.prepare(dependency.sql);
+
+      const result = dependency.sql.includes(
+        "source_record_id = ? OR target_record_id = ?",
+      )
+        ? await statement.bind(id, id).first<{ total: number }>()
+        : await statement.bind(id).first<{ total: number }>();
+
+      return {
+        label: dependency.label,
+        total: result?.total ?? 0,
+      };
+    }),
+  );
+
+  return results.filter((item) => item.total > 0);
+}
+
+async function deleteUniverse(
+  env: Env,
+  id: string,
+): Promise<Response> {
+  const existing = await getUniverse(env, id);
+
+  if (!existing) {
+    return jsonError("Universe not found.", 404);
+  }
+
+  let dependencies: Array<{ label: string; total: number }>;
+
+  try {
+    dependencies = await getUniverseDependencies(env, id);
+  } catch {
+    return jsonError(
+      "The universe could not be checked safely. Nothing was deleted.",
+      500,
+    );
+  }
+
+  if (dependencies.length > 0) {
+    return jsonError(
+      "This universe still has linked records and cannot be permanently deleted.",
+      409,
+      { dependencies },
+    );
+  }
+
+  // Repeat the dependency checks inside the DELETE statement.
+  // This protects against records being added between the checks
+  // above and the actual deletion.
+  const conditions = UNIVERSE_DEPENDENCIES.map(
+    (dependency) => {
+      const sql = dependency.sql
+        .replace(
+          /^SELECT COUNT\(\*\) AS total FROM /,
+          "NOT EXISTS (SELECT 1 FROM ",
+        )
+        .replace(
+          / WHERE /,
+          " WHERE ",
+        );
+
+      const closing = sql.endsWith(" = ?")
+        ? sql.slice(0, -4) + " = ?)"
+        : sql + ")";
+
+      return closing;
+    },
+  );
+
+  const deleteSql = `
+    DELETE FROM archive_records
+    WHERE id = ?
+      AND record_type = 'universe'
+      AND ${conditions.join("\n      AND ")}
+  `;
+
+  const bindings: string[] = [id];
+
+  for (const dependency of UNIVERSE_DEPENDENCIES) {
+    bindings.push(id);
+
+    if (
+      dependency.sql.includes(
+        "source_record_id = ? OR target_record_id = ?",
+      )
+    ) {
+      bindings.push(id);
+    }
+  }
+
+  try {
+    const result = await env.DB.prepare(deleteSql)
+      .bind(...bindings)
+      .run();
+
+    if ((result.meta.changes ?? 0) !== 1) {
+      return jsonError(
+        "The universe could not be deleted because a linked record was detected. Please refresh and try again.",
+        409,
+      );
+    }
+
+    return Response.json({
+      status: "deleted",
+      message: "The empty universe was permanently deleted.",
+      deleted_id: id,
+      deleted_title: existing.title,
+    });
+  } catch {
+    return jsonError(
+      "The database prevented deletion because another record still depends on this universe. Nothing was deleted.",
+      409,
+    );
+  }
+}
+
 export default {
   async fetch(
     request: Request,
@@ -926,6 +1152,10 @@ export default {
           );
         }
 
+        if (request.method === "DELETE") {
+          return await deleteUniverse(env, id);
+        }
+
         return jsonError("Method not allowed.", 405);
       } catch {
         return jsonError(
@@ -1019,4 +1249,4 @@ export default {
 
     return new Response("Not found", { status: 404 });
   },
-} satisfies ExportedHandler<Env>;
+};
