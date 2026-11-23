@@ -67,7 +67,6 @@ const VISIBILITIES = [
   "public",
 ] as const;
 
-// Every check must pass before a universe can be permanently deleted.
 const UNIVERSE_DEPENDENCIES: DependencyCheck[] = [
   {
     label: "Character versions",
@@ -882,7 +881,6 @@ async function archiveUniverse(
   });
 }
 
-// Check all known universe dependencies before permanent deletion.
 async function getUniverseDependencies(
   env: Env,
   id: string,
@@ -907,7 +905,7 @@ async function getUniverseDependencies(
   return results.filter((item) => item.total > 0);
 }
 
-async function deleteUniverse(
+async function checkUniverseDeletion(
   env: Env,
   id: string,
 ): Promise<Response> {
@@ -917,91 +915,27 @@ async function deleteUniverse(
     return jsonError("Universe not found.", 404);
   }
 
-  let dependencies: Array<{ label: string; total: number }>;
-
   try {
-    dependencies = await getUniverseDependencies(env, id);
-  } catch {
-    return jsonError(
-      "The universe could not be checked safely. Nothing was deleted.",
-      500,
-    );
-  }
-
-  if (dependencies.length > 0) {
-    return jsonError(
-      "This universe still has linked records and cannot be permanently deleted.",
-      409,
-      { dependencies },
-    );
-  }
-
-  // Repeat the dependency checks inside the DELETE statement.
-  // This protects against records being added between the checks
-  // above and the actual deletion.
-  const conditions = UNIVERSE_DEPENDENCIES.map(
-    (dependency) => {
-      const sql = dependency.sql
-        .replace(
-          /^SELECT COUNT\(\*\) AS total FROM /,
-          "NOT EXISTS (SELECT 1 FROM ",
-        )
-        .replace(
-          / WHERE /,
-          " WHERE ",
-        );
-
-      const closing = sql.endsWith(" = ?")
-        ? sql.slice(0, -4) + " = ?)"
-        : sql + ")";
-
-      return closing;
-    },
-  );
-
-  const deleteSql = `
-    DELETE FROM archive_records
-    WHERE id = ?
-      AND record_type = 'universe'
-      AND ${conditions.join("\n      AND ")}
-  `;
-
-  const bindings: string[] = [id];
-
-  for (const dependency of UNIVERSE_DEPENDENCIES) {
-    bindings.push(id);
-
-    if (
-      dependency.sql.includes(
-        "source_record_id = ? OR target_record_id = ?",
-      )
-    ) {
-      bindings.push(id);
-    }
-  }
-
-  try {
-    const result = await env.DB.prepare(deleteSql)
-      .bind(...bindings)
-      .run();
-
-    if ((result.meta.changes ?? 0) !== 1) {
-      return jsonError(
-        "The universe could not be deleted because a linked record was detected. Please refresh and try again.",
-        409,
-      );
-    }
+    const dependencies = await getUniverseDependencies(env, id);
 
     return Response.json({
-      status: "deleted",
-      message: "The empty universe was permanently deleted.",
-      deleted_id: id,
-      deleted_title: existing.title,
+      status: "checked",
+      universe: {
+        id: existing.id,
+        title: existing.title,
+        status: existing.status,
+      },
+      can_delete: dependencies.length === 0,
+      checked_dependency_count: UNIVERSE_DEPENDENCIES.length,
+      dependencies,
+      message: dependencies.length === 0
+        ? "No linked records were found. This universe appears safe to delete."
+        : "Linked records were found. This universe cannot be safely deleted.",
     });
   } catch {
     return jsonError(
-      "The database prevented deletion because another record still depends on this universe. Nothing was deleted.",
-      409,
+      "The universe could not be checked safely. No records were changed.",
+      500,
     );
   }
 }
@@ -1014,7 +948,6 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    // Authenticate all admin API requests.
     let adminEmail: string | null = null;
 
     if (path.startsWith("/admin/api/")) {
@@ -1030,7 +963,6 @@ export default {
           : null;
     }
 
-    // Admin overview statistics.
     if (path === "/admin/api/overview") {
       if (request.method !== "GET") {
         return jsonError("Method not allowed.", 405);
@@ -1077,7 +1009,6 @@ export default {
       }
     }
 
-    // Universes directory and creation.
     if (path === "/admin/api/universes") {
       try {
         if (request.method === "GET") {
@@ -1101,9 +1032,8 @@ export default {
       }
     }
 
-    // Individual universe operations.
     const universeMatch = path.match(
-      /^\/admin\/api\/universes\/([^/]+)(?:\/(archive))?$/,
+      /^\/admin\/api\/universes\/([^/]+)(?:\/(archive|deletion-check))?$/,
     );
 
     if (universeMatch) {
@@ -1115,10 +1045,10 @@ export default {
         return jsonError("Invalid universe ID.", 400);
       }
 
-      const archiveAction = universeMatch[2] === "archive";
+      const action = universeMatch[2];
 
       try {
-        if (archiveAction) {
+        if (action === "archive") {
           if (request.method !== "POST") {
             return jsonError("Method not allowed.", 405);
           }
@@ -1128,6 +1058,14 @@ export default {
             id,
             adminEmail,
           );
+        }
+
+        if (action === "deletion-check") {
+          if (request.method !== "GET") {
+            return jsonError("Method not allowed.", 405);
+          }
+
+          return await checkUniverseDeletion(env, id);
         }
 
         if (request.method === "GET") {
@@ -1152,10 +1090,6 @@ export default {
           );
         }
 
-        if (request.method === "DELETE") {
-          return await deleteUniverse(env, id);
-        }
-
         return jsonError("Method not allowed.", 405);
       } catch {
         return jsonError(
@@ -1165,7 +1099,6 @@ export default {
       }
     }
 
-    // General backend health.
     if (path === "/api/health") {
       try {
         const result = await env.DB
@@ -1191,7 +1124,6 @@ export default {
       }
     }
 
-    // Media storage health.
     if (path === "/api/storage/health") {
       if (request.method !== "GET") {
         return jsonError("Method not allowed.", 405);
@@ -1219,7 +1151,6 @@ export default {
       }
     }
 
-    // Backup storage health.
     if (path === "/api/backups/health") {
       if (request.method !== "GET") {
         return jsonError("Method not allowed.", 405);
