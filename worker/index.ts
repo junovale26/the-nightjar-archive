@@ -88,6 +88,30 @@ interface CharacterVersionRecord {
   universe_slug: string | null;
 }
 
+interface RelationshipRecord {
+  id: string;
+  source_record_id: string;
+  target_record_id: string;
+  directionality: string;
+  label: string | null;
+  metadata_json: string;
+  universe_id: string;
+  relationship_category: string;
+  custom_category: string | null;
+  emotional_status: string | null;
+  intensity: number | null;
+  description: string | null;
+  history_json: string;
+  custom_fields_json: string;
+  link_created_at: string;
+  created_at: string;
+  updated_at: string;
+  source_character_id: string;
+  source_name: string;
+  target_character_id: string;
+  target_name: string;
+}
+
 interface DependencyCheck {
   label: string;
   sql: string;
@@ -109,211 +133,68 @@ const VISIBILITIES = [
   "public",
 ] as const;
 
+const RELATIONSHIP_CATEGORIES = [
+  "family",
+  "romantic",
+  "friendship",
+  "conflict",
+  "professional",
+  "other",
+  "custom",
+] as const;
+
 const UNIVERSE_DEPENDENCIES: DependencyCheck[] = [
-  {
-    label: "Character versions",
-    sql: "SELECT COUNT(*) AS total FROM character_versions WHERE universe_id = ?",
-  },
-  {
-    label: "Worldbuilding entries",
-    sql: "SELECT COUNT(*) AS total FROM worldbuilding_entries WHERE universe_id = ?",
-  },
-  {
-    label: "World events",
-    sql: "SELECT COUNT(*) AS total FROM world_events WHERE universe_id = ?",
-  },
-  {
-    label: "Timelines",
-    sql: "SELECT COUNT(*) AS total FROM world_timelines WHERE universe_id = ?",
-  },
-  {
-    label: "Relationships",
-    sql: "SELECT COUNT(*) AS total FROM relationship_connections WHERE universe_id = ?",
-  },
-  {
-    label: "Custom tags",
-    sql: "SELECT COUNT(*) AS total FROM tags WHERE universe_id = ?",
-  },
-  {
-    label: "Custom categories",
-    sql: "SELECT COUNT(*) AS total FROM worldbuilding_categories WHERE universe_id = ?",
-  },
-  {
-    label: "Custom field definitions",
-    sql: "SELECT COUNT(*) AS total FROM custom_field_definitions WHERE scope_universe_id = ?",
-  },
-  {
-    label: "Content warning definitions",
-    sql: "SELECT COUNT(*) AS total FROM content_warning_definitions WHERE universe_id = ?",
-  },
-  {
-    label: "Archive references",
-    sql: "SELECT COUNT(*) AS total FROM archive_references WHERE source_record_id = ? OR target_record_id = ?",
-  },
-  {
-    label: "Record links",
-    sql: "SELECT COUNT(*) AS total FROM record_links WHERE source_record_id = ? OR target_record_id = ?",
-  },
-  {
-    label: "Media galleries",
-    sql: "SELECT COUNT(*) AS total FROM media_galleries WHERE owner_record_id = ?",
-  },
-  {
-    label: "Media associations",
-    sql: "SELECT COUNT(*) AS total FROM media_asset_links WHERE record_id = ?",
-  },
-  {
-    label: "Design assignments",
-    sql: "SELECT COUNT(*) AS total FROM design_assignments WHERE owner_record_id = ?",
-  },
-  {
-    label: "Discovery placements",
-    sql: "SELECT COUNT(*) AS total FROM discovery_section_items WHERE record_id = ?",
-  },
-  {
-    label: "Page placements",
-    sql: "SELECT COUNT(*) AS total FROM page_section_placements WHERE owner_record_id = ?",
-  },
-  {
-    label: "Search documents",
-    sql: "SELECT COUNT(*) AS total FROM search_documents WHERE record_id = ?",
-  },
-  {
-    label: "Search suggestions",
-    sql: "SELECT COUNT(*) AS total FROM search_suggestions WHERE target_record_id = ?",
-  },
-  {
-    label: "Community comments",
-    sql: "SELECT COUNT(*) AS total FROM community_comments WHERE record_id = ?",
-  },
-  {
-    label: "Community kudos",
-    sql: "SELECT COUNT(*) AS total FROM community_kudos WHERE record_id = ?",
-  },
-  {
-    label: "Content blocks",
-    sql: "SELECT COUNT(*) AS total FROM record_blocks WHERE record_id = ?",
-  },
-  {
-    label: "Activity log references",
-    sql: "SELECT COUNT(*) AS total FROM admin_activity_log WHERE target_record_id = ?",
-  },
-  {
-    label: "Notification references",
-    sql: "SELECT COUNT(*) AS total FROM admin_notifications WHERE target_record_id = ?",
-  },
-  {
-    label: "Record revisions",
-    sql: "SELECT COUNT(*) AS total FROM record_revisions WHERE record_id = ?",
-  },
-  {
-    label: "Custom field values",
-    sql: "SELECT COUNT(*) AS total FROM custom_field_values WHERE record_id = ?",
-  },
-  {
-    label: "Record tags",
-    sql: "SELECT COUNT(*) AS total FROM record_tags WHERE record_id = ?",
-  },
-  {
-    label: "Search term links",
-    sql: "SELECT COUNT(*) AS total FROM search_term_links WHERE record_id = ?",
-  },
-  {
-    label: "Integrity issue references",
-    sql: "SELECT COUNT(*) AS total FROM integrity_issues WHERE record_id = ? OR related_record_id = ?",
-  },
-  {
-    label: "Character records",
-    sql: "SELECT COUNT(*) AS total FROM characters WHERE record_id = ?",
-  },
-  {
-    label: "Community blacklist terms",
-    sql: "SELECT COUNT(*) AS total FROM community_blacklist_terms WHERE record_id = ?",
-  },
-  {
-    label: "Community kudos settings",
-    sql: "SELECT COUNT(*) AS total FROM community_kudos_settings WHERE record_id = ?",
-  },
-  {
-    label: "Content warning assignments",
-    sql: "SELECT COUNT(*) AS total FROM content_warning_assignments WHERE record_id = ?",
-  },
-  {
-    label: "Literature chapters",
-    sql: "SELECT COUNT(*) AS total FROM literature_chapters WHERE chapter_record_id = ?",
-  },
-  {
-    label: "Literature collections",
-    sql: "SELECT COUNT(*) AS total FROM literature_collections WHERE record_id = ?",
-  },
-  {
-    label: "Literature series",
-    sql: "SELECT COUNT(*) AS total FROM literature_series WHERE record_id = ?",
-  },
-  {
-    label: "Literature works",
-    sql: "SELECT COUNT(*) AS total FROM literature_works WHERE record_id = ?",
-  },
-  {
-    label: "Publication approvals",
-    sql: "SELECT COUNT(*) AS total FROM publication_approvals WHERE record_id = ?",
-  },
-  {
-    label: "Publication history",
-    sql: "SELECT COUNT(*) AS total FROM publication_history WHERE record_id = ?",
-  },
-  {
-    label: "Record community settings",
-    sql: "SELECT COUNT(*) AS total FROM record_community_settings WHERE record_id = ?",
-  },
-  {
-    label: "Record publication settings",
-    sql: "SELECT COUNT(*) AS total FROM record_publication_settings WHERE record_id = ?",
-  },
-  {
-    label: "Record publications",
-    sql: "SELECT COUNT(*) AS total FROM record_publications WHERE record_id = ?",
-  },
-  {
-    label: "Relationship history",
-    sql: "SELECT COUNT(*) AS total FROM relationship_history WHERE related_record_id = ?",
-  },
-  {
-    label: "Site navigation references",
-    sql: "SELECT COUNT(*) AS total FROM site_navigation_items WHERE target_record_id = ?",
-  },
-  {
-    label: "Spoiler reveal regions",
-    sql: "SELECT COUNT(*) AS total FROM spoiler_reveal_regions WHERE record_id = ?",
-  },
-  {
-    label: "World event links",
-    sql: "SELECT COUNT(*) AS total FROM world_event_links WHERE related_record_id = ?",
-  },
-  {
-    label: "Timeline subject references",
-    sql: "SELECT COUNT(*) AS total FROM world_timelines WHERE subject_record_id = ?",
-  },
-  {
-    label: "Worldbuilding aliases",
-    sql: "SELECT COUNT(*) AS total FROM worldbuilding_entry_aliases WHERE entry_record_id = ?",
-  },
-  {
-    label: "Character version records",
-    sql: "SELECT COUNT(*) AS total FROM character_versions WHERE record_id = ?",
-  },
-  {
-    label: "World event records",
-    sql: "SELECT COUNT(*) AS total FROM world_events WHERE record_id = ?",
-  },
-  {
-    label: "Timeline records",
-    sql: "SELECT COUNT(*) AS total FROM world_timelines WHERE record_id = ?",
-  },
-  {
-    label: "Worldbuilding entry records",
-    sql: "SELECT COUNT(*) AS total FROM worldbuilding_entries WHERE record_id = ?",
-  },
+  { label: "Character versions", sql: "SELECT COUNT(*) AS total FROM character_versions WHERE universe_id = ?" },
+  { label: "Worldbuilding entries", sql: "SELECT COUNT(*) AS total FROM worldbuilding_entries WHERE universe_id = ?" },
+  { label: "World events", sql: "SELECT COUNT(*) AS total FROM world_events WHERE universe_id = ?" },
+  { label: "Timelines", sql: "SELECT COUNT(*) AS total FROM world_timelines WHERE universe_id = ?" },
+  { label: "Relationships", sql: "SELECT COUNT(*) AS total FROM relationship_details WHERE universe_id = ?" },
+  { label: "Custom tags", sql: "SELECT COUNT(*) AS total FROM tags WHERE universe_id = ?" },
+  { label: "Custom categories", sql: "SELECT COUNT(*) AS total FROM worldbuilding_categories WHERE universe_id = ?" },
+  { label: "Custom field definitions", sql: "SELECT COUNT(*) AS total FROM custom_field_definitions WHERE scope_universe_id = ?" },
+  { label: "Content warning definitions", sql: "SELECT COUNT(*) AS total FROM content_warning_definitions WHERE universe_id = ?" },
+  { label: "Archive references", sql: "SELECT COUNT(*) AS total FROM archive_references WHERE source_record_id = ? OR target_record_id = ?" },
+  { label: "Record links", sql: "SELECT COUNT(*) AS total FROM record_links WHERE source_record_id = ? OR target_record_id = ?" },
+  { label: "Media galleries", sql: "SELECT COUNT(*) AS total FROM media_galleries WHERE owner_record_id = ?" },
+  { label: "Media associations", sql: "SELECT COUNT(*) AS total FROM media_asset_links WHERE record_id = ?" },
+  { label: "Design assignments", sql: "SELECT COUNT(*) AS total FROM design_assignments WHERE owner_record_id = ?" },
+  { label: "Discovery placements", sql: "SELECT COUNT(*) AS total FROM discovery_section_items WHERE record_id = ?" },
+  { label: "Page placements", sql: "SELECT COUNT(*) AS total FROM page_section_placements WHERE owner_record_id = ?" },
+  { label: "Search documents", sql: "SELECT COUNT(*) AS total FROM search_documents WHERE record_id = ?" },
+  { label: "Search suggestions", sql: "SELECT COUNT(*) AS total FROM search_suggestions WHERE target_record_id = ?" },
+  { label: "Community comments", sql: "SELECT COUNT(*) AS total FROM community_comments WHERE record_id = ?" },
+  { label: "Community kudos", sql: "SELECT COUNT(*) AS total FROM community_kudos WHERE record_id = ?" },
+  { label: "Content blocks", sql: "SELECT COUNT(*) AS total FROM record_blocks WHERE record_id = ?" },
+  { label: "Activity log references", sql: "SELECT COUNT(*) AS total FROM admin_activity_log WHERE target_record_id = ?" },
+  { label: "Notification references", sql: "SELECT COUNT(*) AS total FROM admin_notifications WHERE target_record_id = ?" },
+  { label: "Record revisions", sql: "SELECT COUNT(*) AS total FROM record_revisions WHERE record_id = ?" },
+  { label: "Custom field values", sql: "SELECT COUNT(*) AS total FROM custom_field_values WHERE record_id = ?" },
+  { label: "Record tags", sql: "SELECT COUNT(*) AS total FROM record_tags WHERE record_id = ?" },
+  { label: "Search term links", sql: "SELECT COUNT(*) AS total FROM search_term_links WHERE record_id = ?" },
+  { label: "Integrity issue references", sql: "SELECT COUNT(*) AS total FROM integrity_issues WHERE record_id = ? OR related_record_id = ?" },
+  { label: "Character records", sql: "SELECT COUNT(*) AS total FROM characters WHERE record_id = ?" },
+  { label: "Community blacklist terms", sql: "SELECT COUNT(*) AS total FROM community_blacklist_terms WHERE record_id = ?" },
+  { label: "Community kudos settings", sql: "SELECT COUNT(*) AS total FROM community_kudos_settings WHERE record_id = ?" },
+  { label: "Content warning assignments", sql: "SELECT COUNT(*) AS total FROM content_warning_assignments WHERE record_id = ?" },
+  { label: "Literature chapters", sql: "SELECT COUNT(*) AS total FROM literature_chapters WHERE chapter_record_id = ?" },
+  { label: "Literature collections", sql: "SELECT COUNT(*) AS total FROM literature_collections WHERE record_id = ?" },
+  { label: "Literature series", sql: "SELECT COUNT(*) AS total FROM literature_series WHERE record_id = ?" },
+  { label: "Literature works", sql: "SELECT COUNT(*) AS total FROM literature_works WHERE record_id = ?" },
+  { label: "Publication approvals", sql: "SELECT COUNT(*) AS total FROM publication_approvals WHERE record_id = ?" },
+  { label: "Publication history", sql: "SELECT COUNT(*) AS total FROM publication_history WHERE record_id = ?" },
+  { label: "Record community settings", sql: "SELECT COUNT(*) AS total FROM record_community_settings WHERE record_id = ?" },
+  { label: "Record publication settings", sql: "SELECT COUNT(*) AS total FROM record_publication_settings WHERE record_id = ?" },
+  { label: "Record publications", sql: "SELECT COUNT(*) AS total FROM record_publications WHERE record_id = ?" },
+  { label: "Relationship history", sql: "SELECT COUNT(*) AS total FROM relationship_history WHERE related_record_id = ?" },
+  { label: "Site navigation references", sql: "SELECT COUNT(*) AS total FROM site_navigation_items WHERE target_record_id = ?" },
+  { label: "Spoiler reveal regions", sql: "SELECT COUNT(*) AS total FROM spoiler_reveal_regions WHERE record_id = ?" },
+  { label: "World event links", sql: "SELECT COUNT(*) AS total FROM world_event_links WHERE related_record_id = ?" },
+  { label: "Timeline subject references", sql: "SELECT COUNT(*) AS total FROM world_timelines WHERE subject_record_id = ?" },
+  { label: "Worldbuilding aliases", sql: "SELECT COUNT(*) AS total FROM worldbuilding_entry_aliases WHERE entry_record_id = ?" },
+  { label: "Character version records", sql: "SELECT COUNT(*) AS total FROM character_versions WHERE record_id = ?" },
+  { label: "World event records", sql: "SELECT COUNT(*) AS total FROM world_events WHERE record_id = ?" },
+  { label: "Timeline records", sql: "SELECT COUNT(*) AS total FROM world_timelines WHERE record_id = ?" },
+  { label: "Worldbuilding entry records", sql: "SELECT COUNT(*) AS total FROM worldbuilding_entries WHERE record_id = ?" },
 ];
 
 function jsonError(
@@ -328,15 +209,11 @@ function jsonError(
 }
 
 function decodeBase64Url(value: string): Uint8Array {
-  const base64 = value
-    .replace(/-/g, "+")
-    .replace(/_/g, "/");
-
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
   const padded = base64.padEnd(
     Math.ceil(base64.length / 4) * 4,
     "=",
   );
-
   const binary = atob(padded);
   const bytes = new Uint8Array(binary.length);
 
@@ -418,19 +295,14 @@ async function verifyAccessToken(
     if (
       typeof claims.exp !== "number" ||
       claims.exp <= now
-    ) {
-      return null;
-    }
+    ) return null;
 
     if (
       typeof claims.nbf === "number" &&
       claims.nbf > now
-    ) {
-      return null;
-    }
+    ) return null;
 
     let keys = await getAccessKeys();
-
     let signingKey = keys.find(
       (key) => key.kid === header.kid,
     );
@@ -459,9 +331,7 @@ async function verifyAccessToken(
       "RSASSA-PKCS1-v1_5",
       publicKey,
       decodeBase64Url(parts[2]),
-      new TextEncoder().encode(
-        `${parts[0]}.${parts[1]}`,
-      ),
+      new TextEncoder().encode(`${parts[0]}.${parts[1]}`),
     );
 
     return valid ? claims : null;
@@ -508,7 +378,9 @@ async function uniqueSlug(
   return `${base}-${crypto.randomUUID().slice(0, 8)}`;
 }
 
-function isValidStatus(value: unknown): value is typeof STATUSES[number] {
+function isValidStatus(
+  value: unknown,
+): value is typeof STATUSES[number] {
   return typeof value === "string" &&
     STATUSES.includes(value as typeof STATUSES[number]);
 }
@@ -545,9 +417,7 @@ function parseJsonObject(
     value === null ||
     typeof value !== "object" ||
     Array.isArray(value)
-  ) {
-    return null;
-  }
+  ) return null;
 
   return value as Record<string, unknown>;
 }
@@ -557,7 +427,6 @@ function parseAliases(
   fallback: string[] = [],
 ): string[] | null {
   if (value === undefined) return fallback;
-
   if (!Array.isArray(value)) return null;
 
   const aliases: string[] = [];
@@ -575,6 +444,18 @@ function parseAliases(
   return aliases.slice(0, 100);
 }
 
+function parseRelationshipHistory(
+  value: unknown,
+  fallback: unknown[] = [],
+): unknown[] | null {
+  if (value === undefined) return fallback;
+  if (!Array.isArray(value)) return null;
+
+  if (JSON.stringify(value).length > 50000) return null;
+
+  return value;
+}
+
 /* =====================================================
    UNIVERSES
 ===================================================== */
@@ -585,30 +466,16 @@ async function getUniverse(
 ): Promise<UniverseRecord | null> {
   return env.DB.prepare(`
     SELECT
-      ar.id,
-      ar.record_type,
-      ar.title,
-      ar.slug,
-      ar.status,
-      ar.visibility,
-      ar.summary,
-      ar.created_at,
-      ar.updated_at,
-      ar.published_at,
-      ar.archived_at,
-      u.category,
-      u.description,
-      u.sort_order,
-      u.theme_key,
-      u.settings_json
+      ar.id, ar.record_type, ar.title, ar.slug,
+      ar.status, ar.visibility, ar.summary,
+      ar.created_at, ar.updated_at,
+      ar.published_at, ar.archived_at,
+      u.category, u.description, u.sort_order,
+      u.theme_key, u.settings_json
     FROM archive_records ar
-    INNER JOIN universes u
-      ON u.record_id = ar.id
-    WHERE ar.id = ?
-      AND ar.record_type = 'universe'
-  `)
-    .bind(id)
-    .first<UniverseRecord>();
+    INNER JOIN universes u ON u.record_id = ar.id
+    WHERE ar.id = ? AND ar.record_type = 'universe'
+  `).bind(id).first<UniverseRecord>();
 }
 
 async function listUniverses(
@@ -625,25 +492,14 @@ async function listUniverses(
 
   let sql = `
     SELECT
-      ar.id,
-      ar.record_type,
-      ar.title,
-      ar.slug,
-      ar.status,
-      ar.visibility,
-      ar.summary,
-      ar.created_at,
-      ar.updated_at,
-      ar.published_at,
-      ar.archived_at,
-      u.category,
-      u.description,
-      u.sort_order,
-      u.theme_key,
-      u.settings_json
+      ar.id, ar.record_type, ar.title, ar.slug,
+      ar.status, ar.visibility, ar.summary,
+      ar.created_at, ar.updated_at,
+      ar.published_at, ar.archived_at,
+      u.category, u.description, u.sort_order,
+      u.theme_key, u.settings_json
     FROM archive_records ar
-    INNER JOIN universes u
-      ON u.record_id = ar.id
+    INNER JOIN universes u ON u.record_id = ar.id
     WHERE ar.record_type = 'universe'
   `;
 
@@ -690,10 +546,7 @@ async function createUniverse(
     !body.title.trim() ||
     body.title.trim().length > 160
   ) {
-    return jsonError(
-      "A title between 1 and 160 characters is required.",
-      400,
-    );
+    return jsonError("A title between 1 and 160 characters is required.", 400);
   }
 
   const title = body.title.trim();
@@ -715,14 +568,8 @@ async function createUniverse(
     return jsonError("Invalid visibility setting.", 400);
   }
 
-  const publicationError = validatePublication(
-    status,
-    visibility,
-  );
-
-  if (publicationError) {
-    return jsonError(publicationError, 400);
-  }
+  const publicationError = validatePublication(status, visibility);
+  if (publicationError) return jsonError(publicationError, 400);
 
   const category =
     typeof body.category === "string"
@@ -751,13 +598,9 @@ async function createUniverse(
       : 0;
 
   const settings = parseJsonObject(body.settings);
-
-  if (!settings) {
-    return jsonError("Settings must be a JSON object.", 400);
-  }
+  if (!settings) return jsonError("Settings must be a JSON object.", 400);
 
   const settingsJson = JSON.stringify(settings);
-
   if (settingsJson.length > 20000) {
     return jsonError("Universe settings are too large.", 400);
   }
@@ -785,24 +628,17 @@ async function createUniverse(
       status === "archived" ? "private" : visibility,
       summary, status, status, email, email,
     ),
-
     env.DB.prepare(`
       INSERT INTO universes (
         record_id, category, description,
         sort_order, theme_key, settings_json
       )
       VALUES (?, ?, ?, ?, ?, ?)
-    `).bind(
-      id, category, description,
-      sortOrder, themeKey, settingsJson,
-    ),
+    `).bind(id, category, description, sortOrder, themeKey, settingsJson),
   ]);
 
   return Response.json(
-    {
-      status: "created",
-      universe: await getUniverse(env, id),
-    },
+    { status: "created", universe: await getUniverse(env, id) },
     { status: 201 },
   );
 }
@@ -814,13 +650,9 @@ async function updateUniverse(
   email: string | null,
 ): Promise<Response> {
   const existing = await getUniverse(env, id);
-
-  if (!existing) {
-    return jsonError("Universe not found.", 404);
-  }
+  if (!existing) return jsonError("Universe not found.", 404);
 
   let body: Record<string, unknown>;
-
   try {
     body = await request.json() as Record<string, unknown>;
   } catch {
@@ -838,35 +670,24 @@ async function updateUniverse(
     return jsonError("Invalid universe title.", 400);
   }
 
-  const slug = body.slug === undefined
-    ? existing.slug ?? slugify(title)
-    : typeof body.slug === "string" && body.slug.trim()
-      ? body.slug
-      : title;
+  const slugInput =
+    body.slug === undefined
+      ? existing.slug ?? slugify(title)
+      : typeof body.slug === "string" && body.slug.trim()
+        ? body.slug
+        : title;
 
-  const finalSlug = await uniqueSlug(env, slug, id);
+  const finalSlug = await uniqueSlug(env, slugInput, id);
   const status = body.status ?? existing.status;
   const visibility = body.visibility ?? existing.visibility;
 
-  if (!isValidStatus(status)) {
-    return jsonError("Invalid publication status.", 400);
-  }
+  if (!isValidStatus(status)) return jsonError("Invalid publication status.", 400);
+  if (!isValidVisibility(visibility)) return jsonError("Invalid visibility setting.", 400);
 
-  if (!isValidVisibility(visibility)) {
-    return jsonError("Invalid visibility setting.", 400);
-  }
+  const publicationError = validatePublication(status, visibility);
+  if (publicationError) return jsonError(publicationError, 400);
 
-  const publicationError = validatePublication(
-    status,
-    visibility,
-  );
-
-  if (publicationError) {
-    return jsonError(publicationError, 400);
-  }
-
-  const finalVisibility =
-    status === "archived" ? "private" : visibility;
+  const finalVisibility = status === "archived" ? "private" : visibility;
 
   const summary =
     body.summary === undefined
@@ -904,21 +725,15 @@ async function updateUniverse(
         ? Math.min(body.sort_order as number, 1000000)
         : null;
 
-  if (sortOrder === null) {
-    return jsonError("Invalid sort order.", 400);
-  }
+  if (sortOrder === null) return jsonError("Invalid sort order.", 400);
 
   let settingsJson = existing.settings_json;
 
   if (body.settings !== undefined) {
     const settings = parseJsonObject(body.settings);
-
-    if (!settings) {
-      return jsonError("Settings must be a JSON object.", 400);
-    }
+    if (!settings) return jsonError("Settings must be a JSON object.", 400);
 
     settingsJson = JSON.stringify(settings);
-
     if (settingsJson.length > 20000) {
       return jsonError("Universe settings are too large.", 400);
     }
@@ -928,45 +743,29 @@ async function updateUniverse(
     env.DB.prepare(`
       UPDATE archive_records
       SET
-        title = ?,
-        slug = ?,
-        status = ?,
-        visibility = ?,
+        title = ?, slug = ?, status = ?, visibility = ?,
         summary = ?,
         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
         published_at = CASE
           WHEN ? = 'published' AND status <> 'published'
             THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-          ELSE published_at
-        END,
+          ELSE published_at END,
         archived_at = CASE
           WHEN ? = 'archived'
-            THEN COALESCE(
-              archived_at,
-              strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-            )
-          ELSE NULL
-        END,
+            THEN COALESCE(archived_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+          ELSE NULL END,
         updated_by = ?
       WHERE id = ? AND record_type = 'universe'
     `).bind(
       title, finalSlug, status, finalVisibility,
       summary, status, status, email, id,
     ),
-
     env.DB.prepare(`
       UPDATE universes
-      SET
-        category = ?,
-        description = ?,
-        sort_order = ?,
-        theme_key = ?,
-        settings_json = ?
+      SET category = ?, description = ?, sort_order = ?,
+          theme_key = ?, settings_json = ?
       WHERE record_id = ?
-    `).bind(
-      category, description, sortOrder,
-      themeKey, settingsJson, id,
-    ),
+    `).bind(category, description, sortOrder, themeKey, settingsJson, id),
   ]);
 
   return Response.json({
@@ -981,26 +780,17 @@ async function archiveUniverse(
   email: string | null,
 ): Promise<Response> {
   const existing = await getUniverse(env, id);
-
-  if (!existing) {
-    return jsonError("Universe not found.", 404);
-  }
+  if (!existing) return jsonError("Universe not found.", 404);
 
   await env.DB.prepare(`
     UPDATE archive_records
-    SET
-      status = 'archived',
-      visibility = 'private',
-      archived_at = COALESCE(
-        archived_at,
-        strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-      ),
-      updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
-      updated_by = ?
+    SET status = 'archived',
+        visibility = 'private',
+        archived_at = COALESCE(archived_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+        updated_by = ?
     WHERE id = ? AND record_type = 'universe'
-  `)
-    .bind(email, id)
-    .run();
+  `).bind(email, id).run();
 
   return Response.json({
     status: "archived",
@@ -1015,23 +805,15 @@ async function getUniverseDependencies(
   const results = await Promise.all(
     UNIVERSE_DEPENDENCIES.map(async (dependency) => {
       const statement = env.DB.prepare(dependency.sql);
-
       const requiresTwoBindings =
-        dependency.sql.includes(
-          "source_record_id = ? OR target_record_id = ?",
-        ) ||
-        dependency.sql.includes(
-          "record_id = ? OR related_record_id = ?",
-        );
+        dependency.sql.includes("source_record_id = ? OR target_record_id = ?") ||
+        dependency.sql.includes("record_id = ? OR related_record_id = ?");
 
       const result = requiresTwoBindings
         ? await statement.bind(id, id).first<{ total: number }>()
         : await statement.bind(id).first<{ total: number }>();
 
-      return {
-        label: dependency.label,
-        total: result?.total ?? 0,
-      };
+      return { label: dependency.label, total: result?.total ?? 0 };
     }),
   );
 
@@ -1043,10 +825,7 @@ async function checkUniverseDeletion(
   id: string,
 ): Promise<Response> {
   const existing = await getUniverse(env, id);
-
-  if (!existing) {
-    return jsonError("Universe not found.", 404);
-  }
+  if (!existing) return jsonError("Universe not found.", 404);
 
   try {
     const dependencies = await getUniverseDependencies(env, id);
@@ -1069,15 +848,9 @@ async function checkUniverseDeletion(
         : "Linked records were found. This universe cannot be deleted until those links are resolved.",
     });
   } catch (error) {
-    return jsonError(
-      "The universe check failed.",
-      500,
-      {
-        debug: error instanceof Error
-          ? error.message
-          : String(error),
-      },
-    );
+    return jsonError("The universe check failed.", 500, {
+      debug: error instanceof Error ? error.message : String(error),
+    });
   }
 }
 
@@ -1086,10 +859,7 @@ async function deleteUniverse(
   id: string,
 ): Promise<Response> {
   const existing = await getUniverse(env, id);
-
-  if (!existing) {
-    return jsonError("Universe not found.", 404);
-  }
+  if (!existing) return jsonError("Universe not found.", 404);
 
   try {
     const dependencies = await getUniverseDependencies(env, id);
@@ -1098,55 +868,33 @@ async function deleteUniverse(
       return jsonError(
         "This universe has linked records and cannot be deleted.",
         409,
-        {
-          can_delete: false,
-          dependencies,
-        },
+        { can_delete: false, dependencies },
       );
     }
 
     const result = await env.DB.prepare(`
       DELETE FROM archive_records
-      WHERE id = ?
-        AND record_type = 'universe'
-    `)
-      .bind(id)
-      .run();
+      WHERE id = ? AND record_type = 'universe'
+    `).bind(id).run();
 
     if (result.meta.changes !== 1) {
-      return jsonError(
-        "The universe was not deleted. It may have already been removed.",
-        409,
-      );
+      return jsonError("The universe was not deleted. It may have already been removed.", 409);
     }
 
     const remaining = await getUniverse(env, id);
-
     if (remaining) {
-      return jsonError(
-        "The deletion could not be verified. Please check the archive before retrying.",
-        500,
-      );
+      return jsonError("The deletion could not be verified. Please check the archive before retrying.", 500);
     }
 
     return Response.json({
       status: "deleted",
-      deleted: {
-        id: existing.id,
-        title: existing.title,
-      },
+      deleted: { id: existing.id, title: existing.title },
       message: "The empty universe was permanently deleted. Media storage was not modified.",
     });
   } catch (error) {
-    return jsonError(
-      "The database prevented deletion. No successful deletion was confirmed.",
-      409,
-      {
-        debug: error instanceof Error
-          ? error.message
-          : String(error),
-      },
-    );
+    return jsonError("The database prevented deletion. No successful deletion was confirmed.", 409, {
+      debug: error instanceof Error ? error.message : String(error),
+    });
   }
 }
 
@@ -1160,33 +908,19 @@ async function getCharacter(
 ): Promise<CharacterRecord | null> {
   return env.DB.prepare(`
     SELECT
-      ar.id,
-      ar.record_type,
-      ar.title,
-      ar.slug,
-      ar.status,
-      ar.visibility,
-      ar.summary,
-      ar.created_at,
-      ar.updated_at,
-      ar.published_at,
-      ar.archived_at,
-      c.canonical_name,
-      c.aliases_json,
-      c.identity_notes,
+      ar.id, ar.record_type, ar.title, ar.slug,
+      ar.status, ar.visibility, ar.summary,
+      ar.created_at, ar.updated_at,
+      ar.published_at, ar.archived_at,
+      c.canonical_name, c.aliases_json, c.identity_notes,
       (
-        SELECT COUNT(*)
-        FROM character_versions cv
+        SELECT COUNT(*) FROM character_versions cv
         WHERE cv.character_id = c.record_id
       ) AS version_count
     FROM archive_records ar
-    INNER JOIN characters c
-      ON c.record_id = ar.id
-    WHERE ar.id = ?
-      AND ar.record_type = 'character'
-  `)
-    .bind(id)
-    .first<CharacterRecord>();
+    INNER JOIN characters c ON c.record_id = ar.id
+    WHERE ar.id = ? AND ar.record_type = 'character'
+  `).bind(id).first<CharacterRecord>();
 }
 
 async function getCharacterVersions(
@@ -1195,38 +929,22 @@ async function getCharacterVersions(
 ): Promise<CharacterVersionRecord[]> {
   const result = await env.DB.prepare(`
     SELECT
-      ar.id,
-      ar.record_type,
-      ar.title,
-      ar.slug,
-      ar.status,
-      ar.visibility,
-      ar.created_at,
-      ar.updated_at,
-      ar.published_at,
-      ar.archived_at,
-      cv.version_name,
-      cv.summary,
-      cv.biography,
-      cv.appearance_json,
-      cv.dossier_settings_json,
-      cv.continuity_notes,
-      cv.is_primary,
-      cv.character_id,
-      cv.universe_id,
+      ar.id, ar.record_type, ar.title, ar.slug,
+      ar.status, ar.visibility, ar.created_at,
+      ar.updated_at, ar.published_at, ar.archived_at,
+      cv.version_name, cv.summary, cv.biography,
+      cv.appearance_json, cv.dossier_settings_json,
+      cv.continuity_notes, cv.is_primary,
+      cv.character_id, cv.universe_id,
       uar.title AS universe_title,
       uar.slug AS universe_slug
     FROM character_versions cv
-    INNER JOIN archive_records ar
-      ON ar.id = cv.record_id
-    INNER JOIN archive_records uar
-      ON uar.id = cv.universe_id
+    INNER JOIN archive_records ar ON ar.id = cv.record_id
+    INNER JOIN archive_records uar ON uar.id = cv.universe_id
     WHERE cv.character_id = ?
       AND ar.record_type = 'character_version'
     ORDER BY cv.is_primary DESC, uar.title COLLATE NOCASE ASC
-  `)
-    .bind(characterId)
-    .all<CharacterVersionRecord>();
+  `).bind(characterId).all<CharacterVersionRecord>();
 
   return result.results;
 }
@@ -1238,38 +956,22 @@ async function getCharacterVersion(
 ): Promise<CharacterVersionRecord | null> {
   return env.DB.prepare(`
     SELECT
-      ar.id,
-      ar.record_type,
-      ar.title,
-      ar.slug,
-      ar.status,
-      ar.visibility,
-      ar.created_at,
-      ar.updated_at,
-      ar.published_at,
-      ar.archived_at,
-      cv.version_name,
-      cv.summary,
-      cv.biography,
-      cv.appearance_json,
-      cv.dossier_settings_json,
-      cv.continuity_notes,
-      cv.is_primary,
-      cv.character_id,
-      cv.universe_id,
+      ar.id, ar.record_type, ar.title, ar.slug,
+      ar.status, ar.visibility, ar.created_at,
+      ar.updated_at, ar.published_at, ar.archived_at,
+      cv.version_name, cv.summary, cv.biography,
+      cv.appearance_json, cv.dossier_settings_json,
+      cv.continuity_notes, cv.is_primary,
+      cv.character_id, cv.universe_id,
       uar.title AS universe_title,
       uar.slug AS universe_slug
     FROM character_versions cv
-    INNER JOIN archive_records ar
-      ON ar.id = cv.record_id
-    INNER JOIN archive_records uar
-      ON uar.id = cv.universe_id
+    INNER JOIN archive_records ar ON ar.id = cv.record_id
+    INNER JOIN archive_records uar ON uar.id = cv.universe_id
     WHERE cv.character_id = ?
       AND cv.record_id = ?
       AND ar.record_type = 'character_version'
-  `)
-    .bind(characterId, versionId)
-    .first<CharacterVersionRecord>();
+  `).bind(characterId, versionId).first<CharacterVersionRecord>();
 }
 
 async function listCharacters(
@@ -1287,26 +989,15 @@ async function listCharacters(
 
   let sql = `
     SELECT
-      ar.id,
-      ar.record_type,
-      ar.title,
-      ar.slug,
-      ar.status,
-      ar.visibility,
-      ar.summary,
-      ar.created_at,
-      ar.updated_at,
-      ar.published_at,
-      ar.archived_at,
-      c.canonical_name,
-      c.aliases_json,
-      c.identity_notes,
+      ar.id, ar.record_type, ar.title, ar.slug,
+      ar.status, ar.visibility, ar.summary,
+      ar.created_at, ar.updated_at,
+      ar.published_at, ar.archived_at,
+      c.canonical_name, c.aliases_json, c.identity_notes,
       COUNT(DISTINCT cv.record_id) AS version_count
     FROM archive_records ar
-    INNER JOIN characters c
-      ON c.record_id = ar.id
-    LEFT JOIN character_versions cv
-      ON cv.character_id = c.record_id
+    INNER JOIN characters c ON c.record_id = ar.id
+    LEFT JOIN character_versions cv ON cv.character_id = c.record_id
     WHERE ar.record_type = 'character'
   `;
 
@@ -1318,25 +1009,14 @@ async function listCharacters(
   }
 
   if (search) {
-    sql += `
-      AND (
-        c.canonical_name LIKE ?
-        OR ar.title LIKE ?
-        OR c.aliases_json LIKE ?
-      )
-    `;
-    params.push(
-      `%${search}%`,
-      `%${search}%`,
-      `%${search}%`,
-    );
+    sql += " AND (c.canonical_name LIKE ? OR ar.title LIKE ? OR c.aliases_json LIKE ?)";
+    params.push(`%${search}%`, `%${search}%`, `%${search}%`);
   }
 
   if (universeId) {
     sql += `
       AND EXISTS (
-        SELECT 1
-        FROM character_versions filter_cv
+        SELECT 1 FROM character_versions filter_cv
         WHERE filter_cv.character_id = c.record_id
           AND filter_cv.universe_id = ?
       )
@@ -1346,20 +1026,11 @@ async function listCharacters(
 
   sql += `
     GROUP BY
-      ar.id,
-      ar.record_type,
-      ar.title,
-      ar.slug,
-      ar.status,
-      ar.visibility,
-      ar.summary,
-      ar.created_at,
-      ar.updated_at,
-      ar.published_at,
-      ar.archived_at,
-      c.canonical_name,
-      c.aliases_json,
-      c.identity_notes
+      ar.id, ar.record_type, ar.title, ar.slug,
+      ar.status, ar.visibility, ar.summary,
+      ar.created_at, ar.updated_at,
+      ar.published_at, ar.archived_at,
+      c.canonical_name, c.aliases_json, c.identity_notes
     ORDER BY c.canonical_name COLLATE NOCASE ASC
   `;
 
@@ -1380,7 +1051,6 @@ async function createCharacter(
   email: string | null,
 ): Promise<Response> {
   let body: Record<string, unknown>;
-
   try {
     body = await request.json() as Record<string, unknown>;
   } catch {
@@ -1393,20 +1063,11 @@ async function createCharacter(
       : "";
 
   if (!canonicalName || canonicalName.length > 160) {
-    return jsonError(
-      "A character name between 1 and 160 characters is required.",
-      400,
-    );
+    return jsonError("A character name between 1 and 160 characters is required.", 400);
   }
 
   const aliases = parseAliases(body.aliases);
-
-  if (!aliases) {
-    return jsonError(
-      "Aliases must be a list of text values.",
-      400,
-    );
-  }
+  if (!aliases) return jsonError("Aliases must be a list of text values.", 400);
 
   const identityNotes =
     typeof body.identity_notes === "string"
@@ -1421,22 +1082,11 @@ async function createCharacter(
   const status = body.status ?? "draft";
   const visibility = body.visibility ?? "private";
 
-  if (!isValidStatus(status)) {
-    return jsonError("Invalid publication status.", 400);
-  }
+  if (!isValidStatus(status)) return jsonError("Invalid publication status.", 400);
+  if (!isValidVisibility(visibility)) return jsonError("Invalid visibility setting.", 400);
 
-  if (!isValidVisibility(visibility)) {
-    return jsonError("Invalid visibility setting.", 400);
-  }
-
-  const publicationError = validatePublication(
-    status,
-    visibility,
-  );
-
-  if (publicationError) {
-    return jsonError(publicationError, 400);
-  }
+  const publicationError = validatePublication(status, visibility);
+  if (publicationError) return jsonError(publicationError, 400);
 
   const id = crypto.randomUUID();
   const slug = await uniqueSlug(
@@ -1463,42 +1113,23 @@ async function createCharacter(
         ?, ?
       )
     `).bind(
-      id,
-      canonicalName,
-      slug,
-      status,
+      id, canonicalName, slug, status,
       status === "archived" ? "private" : visibility,
-      summary,
-      status,
-      status,
-      email,
-      email,
+      summary, status, status, email, email,
     ),
-
     env.DB.prepare(`
       INSERT INTO characters (
-        record_id,
-        canonical_name,
-        aliases_json,
-        identity_notes
+        record_id, canonical_name, aliases_json, identity_notes
       )
       VALUES (?, ?, ?, ?)
-    `).bind(
-      id,
-      canonicalName,
-      JSON.stringify(aliases),
-      identityNotes,
-    ),
+    `).bind(id, canonicalName, JSON.stringify(aliases), identityNotes),
   ]);
 
-  return Response.json(
-    {
-      status: "created",
-      character: await getCharacter(env, id),
-      versions: [],
-    },
-    { status: 201 },
-  );
+  return Response.json({
+    status: "created",
+    character: await getCharacter(env, id),
+    versions: [],
+  }, { status: 201 });
 }
 
 async function updateCharacter(
@@ -1508,13 +1139,9 @@ async function updateCharacter(
   email: string | null,
 ): Promise<Response> {
   const existing = await getCharacter(env, id);
-
-  if (!existing) {
-    return jsonError("Character not found.", 404);
-  }
+  if (!existing) return jsonError("Character not found.", 404);
 
   let body: Record<string, unknown>;
-
   try {
     body = await request.json() as Record<string, unknown>;
   } catch {
@@ -1537,12 +1164,7 @@ async function updateCharacter(
     JSON.parse(existing.aliases_json) as string[],
   );
 
-  if (!aliases) {
-    return jsonError(
-      "Aliases must be a list of text values.",
-      400,
-    );
-  }
+  if (!aliases) return jsonError("Aliases must be a list of text values.", 400);
 
   const identityNotes =
     body.identity_notes === undefined
@@ -1569,76 +1191,39 @@ async function updateCharacter(
   const status = body.status ?? existing.status;
   const visibility = body.visibility ?? existing.visibility;
 
-  if (!isValidStatus(status)) {
-    return jsonError("Invalid publication status.", 400);
-  }
+  if (!isValidStatus(status)) return jsonError("Invalid publication status.", 400);
+  if (!isValidVisibility(visibility)) return jsonError("Invalid visibility setting.", 400);
 
-  if (!isValidVisibility(visibility)) {
-    return jsonError("Invalid visibility setting.", 400);
-  }
+  const publicationError = validatePublication(status, visibility);
+  if (publicationError) return jsonError(publicationError, 400);
 
-  const publicationError = validatePublication(
-    status,
-    visibility,
-  );
-
-  if (publicationError) {
-    return jsonError(publicationError, 400);
-  }
-
-  const finalVisibility =
-    status === "archived" ? "private" : visibility;
+  const finalVisibility = status === "archived" ? "private" : visibility;
 
   await env.DB.batch([
     env.DB.prepare(`
       UPDATE archive_records
-      SET
-        title = ?,
-        slug = ?,
-        status = ?,
-        visibility = ?,
-        summary = ?,
-        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
-        published_at = CASE
-          WHEN ? = 'published' AND status <> 'published'
-            THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-          ELSE published_at
-        END,
-        archived_at = CASE
-          WHEN ? = 'archived'
-            THEN COALESCE(
-              archived_at,
-              strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-            )
-          ELSE NULL
-        END,
-        updated_by = ?
+      SET title = ?, slug = ?, status = ?, visibility = ?,
+          summary = ?,
+          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+          published_at = CASE
+            WHEN ? = 'published' AND status <> 'published'
+              THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+            ELSE published_at END,
+          archived_at = CASE
+            WHEN ? = 'archived'
+              THEN COALESCE(archived_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+            ELSE NULL END,
+          updated_by = ?
       WHERE id = ? AND record_type = 'character'
     `).bind(
-      canonicalName,
-      slug,
-      status,
-      finalVisibility,
-      summary,
-      status,
-      status,
-      email,
-      id,
+      canonicalName, slug, status, finalVisibility,
+      summary, status, status, email, id,
     ),
-
     env.DB.prepare(`
       UPDATE characters
-      SET
-        canonical_name = ?,
-        aliases_json = ?,
-        identity_notes = ?
+      SET canonical_name = ?, aliases_json = ?, identity_notes = ?
       WHERE record_id = ?
-    `).bind(
-      canonicalName,
-      JSON.stringify(aliases),
-      identityNotes,
-      id,
-    ),
+    `).bind(canonicalName, JSON.stringify(aliases), identityNotes, id),
   ]);
 
   return Response.json({
@@ -1654,13 +1239,9 @@ async function createCharacterVersion(
   email: string | null,
 ): Promise<Response> {
   const character = await getCharacter(env, characterId);
-
-  if (!character) {
-    return jsonError("Character not found.", 404);
-  }
+  if (!character) return jsonError("Character not found.", 404);
 
   let body: Record<string, unknown>;
-
   try {
     body = await request.json() as Record<string, unknown>;
   } catch {
@@ -1673,26 +1254,16 @@ async function createCharacterVersion(
       : "";
 
   if (!universeId) {
-    return jsonError(
-      "A universe must be selected for this character version.",
-      400,
-    );
+    return jsonError("A universe must be selected for this character version.", 400);
   }
 
   const universe = await getUniverse(env, universeId);
-
-  if (!universe) {
-    return jsonError("Universe not found.", 404);
-  }
+  if (!universe) return jsonError("Universe not found.", 404);
 
   const existingVersion = await env.DB.prepare(`
-    SELECT record_id
-    FROM character_versions
-    WHERE character_id = ?
-      AND universe_id = ?
-  `)
-    .bind(characterId, universeId)
-    .first<{ record_id: string }>();
+    SELECT record_id FROM character_versions
+    WHERE character_id = ? AND universe_id = ?
+  `).bind(characterId, universeId).first<{ record_id: string }>();
 
   if (existingVersion) {
     return jsonError(
@@ -1723,55 +1294,25 @@ async function createCharacterVersion(
       : null;
 
   const appearance = parseJsonObject(body.appearance);
+  if (!appearance) return jsonError("Appearance must be a JSON object.", 400);
 
-  if (!appearance) {
-    return jsonError(
-      "Appearance must be a JSON object.",
-      400,
-    );
-  }
-
-  const dossierSettings = parseJsonObject(
-    body.dossier_settings,
-  );
-
-  if (!dossierSettings) {
-    return jsonError(
-      "Dossier settings must be a JSON object.",
-      400,
-    );
-  }
+  const dossierSettings = parseJsonObject(body.dossier_settings);
+  if (!dossierSettings) return jsonError("Dossier settings must be a JSON object.", 400);
 
   const appearanceJson = JSON.stringify(appearance);
   const dossierSettingsJson = JSON.stringify(dossierSettings);
 
-  if (appearanceJson.length > 50000) {
-    return jsonError("Appearance data is too large.", 400);
-  }
-
-  if (dossierSettingsJson.length > 30000) {
-    return jsonError("Dossier settings are too large.", 400);
-  }
+  if (appearanceJson.length > 50000) return jsonError("Appearance data is too large.", 400);
+  if (dossierSettingsJson.length > 30000) return jsonError("Dossier settings are too large.", 400);
 
   const status = body.status ?? "draft";
   const visibility = body.visibility ?? "private";
 
-  if (!isValidStatus(status)) {
-    return jsonError("Invalid publication status.", 400);
-  }
+  if (!isValidStatus(status)) return jsonError("Invalid publication status.", 400);
+  if (!isValidVisibility(visibility)) return jsonError("Invalid visibility setting.", 400);
 
-  if (!isValidVisibility(visibility)) {
-    return jsonError("Invalid visibility setting.", 400);
-  }
-
-  const publicationError = validatePublication(
-    status,
-    visibility,
-  );
-
-  if (publicationError) {
-    return jsonError(publicationError, 400);
-  }
+  const publicationError = validatePublication(status, visibility);
+  if (publicationError) return jsonError(publicationError, 400);
 
   const isPrimary = body.is_primary === true ? 1 : 0;
   const id = crypto.randomUUID();
@@ -1802,87 +1343,46 @@ async function createCharacterVersion(
         ?, ?
       )
     `).bind(
-      id,
-      title,
-      slug,
-      status,
+      id, title, slug, status,
       status === "archived" ? "private" : visibility,
-      summary,
-      status,
-      status,
-      email,
-      email,
+      summary, status, status, email, email,
     ),
-
     env.DB.prepare(`
       INSERT INTO character_versions (
-        record_id,
-        character_id,
-        universe_id,
-        version_name,
-        summary,
-        biography,
-        appearance_json,
-        dossier_settings_json,
-        continuity_notes,
-        is_primary
+        record_id, character_id, universe_id, version_name,
+        summary, biography, appearance_json,
+        dossier_settings_json, continuity_notes, is_primary
       )
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(
-      id,
-      characterId,
-      universeId,
-      versionName,
-      summary,
-      biography,
-      appearanceJson,
-      dossierSettingsJson,
-      continuityNotes,
-      isPrimary,
+      id, characterId, universeId, versionName,
+      summary, biography, appearanceJson,
+      dossierSettingsJson, continuityNotes, isPrimary,
     ),
   ];
 
   if (isPrimary) {
-    statements.unshift(
-      env.DB.prepare(`
-        UPDATE character_versions
-        SET is_primary = 0
-        WHERE character_id = ?
-      `).bind(characterId),
-    );
+    statements.unshift(env.DB.prepare(`
+      UPDATE character_versions SET is_primary = 0
+      WHERE character_id = ?
+    `).bind(characterId));
   }
 
   try {
     await env.DB.batch(statements);
   } catch (error) {
-    const message = error instanceof Error
-      ? error.message
-      : String(error);
-
-    if (
-      message.toLowerCase().includes("unique") ||
-      message.toLowerCase().includes("constraint")
-    ) {
-      return jsonError(
-        "This character already has a version in that universe.",
-        409,
-      );
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.toLowerCase().includes("unique") ||
+        message.toLowerCase().includes("constraint")) {
+      return jsonError("This character already has a version in that universe.", 409);
     }
-
     throw error;
   }
 
-  return Response.json(
-    {
-      status: "created",
-      version: await getCharacterVersion(
-        env,
-        characterId,
-        id,
-      ),
-    },
-    { status: 201 },
-  );
+  return Response.json({
+    status: "created",
+    version: await getCharacterVersion(env, characterId, id),
+  }, { status: 201 });
 }
 
 async function updateCharacterVersion(
@@ -1892,18 +1392,10 @@ async function updateCharacterVersion(
   versionId: string,
   email: string | null,
 ): Promise<Response> {
-  const existing = await getCharacterVersion(
-    env,
-    characterId,
-    versionId,
-  );
-
-  if (!existing) {
-    return jsonError("Character version not found.", 404);
-  }
+  const existing = await getCharacterVersion(env, characterId, versionId);
+  if (!existing) return jsonError("Character version not found.", 404);
 
   let body: Record<string, unknown>;
-
   try {
     body = await request.json() as Record<string, unknown>;
   } catch {
@@ -1911,10 +1403,7 @@ async function updateCharacterVersion(
   }
 
   const character = await getCharacter(env, characterId);
-
-  if (!character) {
-    return jsonError("Character not found.", 404);
-  }
+  if (!character) return jsonError("Character not found.", 404);
 
   const versionName =
     body.version_name === undefined
@@ -1945,65 +1434,31 @@ async function updateCharacterVersion(
         : null;
 
   let appearanceJson = existing.appearance_json;
-
   if (body.appearance !== undefined) {
     const appearance = parseJsonObject(body.appearance);
-
-    if (!appearance) {
-      return jsonError(
-        "Appearance must be a JSON object.",
-        400,
-      );
-    }
-
+    if (!appearance) return jsonError("Appearance must be a JSON object.", 400);
     appearanceJson = JSON.stringify(appearance);
-
-    if (appearanceJson.length > 50000) {
-      return jsonError("Appearance data is too large.", 400);
-    }
+    if (appearanceJson.length > 50000) return jsonError("Appearance data is too large.", 400);
   }
 
   let dossierSettingsJson = existing.dossier_settings_json;
-
   if (body.dossier_settings !== undefined) {
     const settings = parseJsonObject(body.dossier_settings);
-
-    if (!settings) {
-      return jsonError(
-        "Dossier settings must be a JSON object.",
-        400,
-      );
-    }
-
+    if (!settings) return jsonError("Dossier settings must be a JSON object.", 400);
     dossierSettingsJson = JSON.stringify(settings);
-
-    if (dossierSettingsJson.length > 30000) {
-      return jsonError("Dossier settings are too large.", 400);
-    }
+    if (dossierSettingsJson.length > 30000) return jsonError("Dossier settings are too large.", 400);
   }
 
   const status = body.status ?? existing.status;
   const visibility = body.visibility ?? existing.visibility;
 
-  if (!isValidStatus(status)) {
-    return jsonError("Invalid publication status.", 400);
-  }
+  if (!isValidStatus(status)) return jsonError("Invalid publication status.", 400);
+  if (!isValidVisibility(visibility)) return jsonError("Invalid visibility setting.", 400);
 
-  if (!isValidVisibility(visibility)) {
-    return jsonError("Invalid visibility setting.", 400);
-  }
+  const publicationError = validatePublication(status, visibility);
+  if (publicationError) return jsonError(publicationError, 400);
 
-  const publicationError = validatePublication(
-    status,
-    visibility,
-  );
-
-  if (publicationError) {
-    return jsonError(publicationError, 400);
-  }
-
-  const finalVisibility =
-    status === "archived" ? "private" : visibility;
+  const finalVisibility = status === "archived" ? "private" : visibility;
 
   const isPrimary =
     body.is_primary === undefined
@@ -2014,9 +1469,7 @@ async function updateCharacterVersion(
           ? 0
           : null;
 
-  if (isPrimary === null) {
-    return jsonError("Invalid primary version setting.", 400);
-  }
+  if (isPrimary === null) return jsonError("Invalid primary version setting.", 400);
 
   const title = versionName
     ? `${character.canonical_name} — ${versionName}`
@@ -2031,86 +1484,516 @@ async function updateCharacterVersion(
   const statements = [
     env.DB.prepare(`
       UPDATE archive_records
-      SET
-        title = ?,
-        slug = ?,
-        status = ?,
-        visibility = ?,
-        summary = ?,
-        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
-        published_at = CASE
-          WHEN ? = 'published' AND status <> 'published'
-            THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-          ELSE published_at
-        END,
-        archived_at = CASE
-          WHEN ? = 'archived'
-            THEN COALESCE(
-              archived_at,
-              strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-            )
-          ELSE NULL
-        END,
-        updated_by = ?
-      WHERE id = ?
-        AND record_type = 'character_version'
+      SET title = ?, slug = ?, status = ?, visibility = ?,
+          summary = ?,
+          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+          published_at = CASE
+            WHEN ? = 'published' AND status <> 'published'
+              THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+            ELSE published_at END,
+          archived_at = CASE
+            WHEN ? = 'archived'
+              THEN COALESCE(archived_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+            ELSE NULL END,
+          updated_by = ?
+      WHERE id = ? AND record_type = 'character_version'
     `).bind(
-      title,
-      slug,
-      status,
-      finalVisibility,
-      summary,
-      status,
-      status,
-      email,
-      versionId,
+      title, slug, status, finalVisibility, summary,
+      status, status, email, versionId,
     ),
-
     env.DB.prepare(`
       UPDATE character_versions
-      SET
-        version_name = ?,
-        summary = ?,
-        biography = ?,
-        appearance_json = ?,
-        dossier_settings_json = ?,
-        continuity_notes = ?,
-        is_primary = ?
-      WHERE record_id = ?
-        AND character_id = ?
+      SET version_name = ?, summary = ?, biography = ?,
+          appearance_json = ?, dossier_settings_json = ?,
+          continuity_notes = ?, is_primary = ?
+      WHERE record_id = ? AND character_id = ?
     `).bind(
-      versionName,
-      summary,
-      biography,
-      appearanceJson,
-      dossierSettingsJson,
-      continuityNotes,
-      isPrimary,
-      versionId,
-      characterId,
+      versionName, summary, biography,
+      appearanceJson, dossierSettingsJson,
+      continuityNotes, isPrimary, versionId, characterId,
     ),
   ];
 
   if (isPrimary) {
-    statements.unshift(
-      env.DB.prepare(`
-        UPDATE character_versions
-        SET is_primary = 0
-        WHERE character_id = ?
-          AND record_id <> ?
-      `).bind(characterId, versionId),
-    );
+    statements.unshift(env.DB.prepare(`
+      UPDATE character_versions SET is_primary = 0
+      WHERE character_id = ? AND record_id <> ?
+    `).bind(characterId, versionId));
   }
 
   await env.DB.batch(statements);
 
   return Response.json({
     status: "updated",
-    version: await getCharacterVersion(
-      env,
-      characterId,
-      versionId,
+    version: await getCharacterVersion(env, characterId, versionId),
+  });
+}
+
+/* =====================================================
+   RELATIONSHIPS
+===================================================== */
+
+async function getRelationship(
+  env: Env,
+  id: string,
+): Promise<RelationshipRecord | null> {
+  return env.DB.prepare(`
+    SELECT
+      rl.id,
+      rl.source_record_id,
+      rl.target_record_id,
+      rl.directionality,
+      rl.label,
+      rl.metadata_json,
+      rl.created_at AS link_created_at,
+      rd.universe_id,
+      rd.relationship_category,
+      rd.custom_category,
+      rd.emotional_status,
+      rd.intensity,
+      rd.description,
+      rd.history_json,
+      rd.custom_fields_json,
+      rd.created_at,
+      rd.updated_at,
+      scv.character_id AS source_character_id,
+      sc.canonical_name AS source_name,
+      tcv.character_id AS target_character_id,
+      tc.canonical_name AS target_name
+    FROM record_links rl
+    INNER JOIN relationship_details rd
+      ON rd.record_link_id = rl.id
+    INNER JOIN character_versions scv
+      ON scv.record_id = rl.source_record_id
+    INNER JOIN characters sc
+      ON sc.record_id = scv.character_id
+    INNER JOIN character_versions tcv
+      ON tcv.record_id = rl.target_record_id
+    INNER JOIN characters tc
+      ON tc.record_id = tcv.character_id
+    WHERE rl.id = ?
+      AND rl.link_type = 'relationship'
+  `).bind(id).first<RelationshipRecord>();
+}
+
+async function listRelationships(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const url = new URL(request.url);
+  const universeId = url.searchParams.get("universe_id");
+
+  if (!universeId) {
+    return jsonError("A universe ID is required.", 400);
+  }
+
+  const universe = await getUniverse(env, universeId);
+  if (!universe) return jsonError("Universe not found.", 404);
+
+  const result = await env.DB.prepare(`
+    SELECT
+      rl.id,
+      rl.source_record_id,
+      rl.target_record_id,
+      rl.directionality,
+      rl.label,
+      rl.metadata_json,
+      rl.created_at AS link_created_at,
+      rd.universe_id,
+      rd.relationship_category,
+      rd.custom_category,
+      rd.emotional_status,
+      rd.intensity,
+      rd.description,
+      rd.history_json,
+      rd.custom_fields_json,
+      rd.created_at,
+      rd.updated_at,
+      scv.character_id AS source_character_id,
+      sc.canonical_name AS source_name,
+      tcv.character_id AS target_character_id,
+      tc.canonical_name AS target_name
+    FROM record_links rl
+    INNER JOIN relationship_details rd
+      ON rd.record_link_id = rl.id
+    INNER JOIN character_versions scv
+      ON scv.record_id = rl.source_record_id
+    INNER JOIN characters sc
+      ON sc.record_id = scv.character_id
+    INNER JOIN character_versions tcv
+      ON tcv.record_id = rl.target_record_id
+    INNER JOIN characters tc
+      ON tc.record_id = tcv.character_id
+    WHERE rl.link_type = 'relationship'
+      AND rd.universe_id = ?
+    ORDER BY
+      sc.canonical_name COLLATE NOCASE ASC,
+      tc.canonical_name COLLATE NOCASE ASC
+  `).bind(universeId).all<RelationshipRecord>();
+
+  return Response.json({
+    status: "online",
+    universe_id: universeId,
+    relationships: result.results,
+    total: result.results.length,
+  });
+}
+
+async function validateRelationshipEndpoints(
+  env: Env,
+  universeId: string,
+  sourceId: string,
+  targetId: string,
+): Promise<string | null> {
+  if (sourceId === targetId) {
+    return "A character cannot have a relationship with themselves.";
+  }
+
+  const [source, target] = await Promise.all([
+    env.DB.prepare(`
+      SELECT record_id FROM character_versions
+      WHERE record_id = ? AND universe_id = ?
+    `).bind(sourceId, universeId).first<{ record_id: string }>(),
+
+    env.DB.prepare(`
+      SELECT record_id FROM character_versions
+      WHERE record_id = ? AND universe_id = ?
+    `).bind(targetId, universeId).first<{ record_id: string }>(),
+  ]);
+
+  if (!source) return "The source character does not have a version in this universe.";
+  if (!target) return "The target character does not have a version in this universe.";
+
+  return null;
+}
+
+async function createRelationship(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  let body: Record<string, unknown>;
+
+  try {
+    body = await request.json() as Record<string, unknown>;
+  } catch {
+    return jsonError("Invalid JSON request body.", 400);
+  }
+
+  const universeId =
+    typeof body.universe_id === "string"
+      ? body.universe_id.trim()
+      : "";
+
+  const sourceId =
+    typeof body.source_record_id === "string"
+      ? body.source_record_id.trim()
+      : "";
+
+  const targetId =
+    typeof body.target_record_id === "string"
+      ? body.target_record_id.trim()
+      : "";
+
+  if (!universeId || !sourceId || !targetId) {
+    return jsonError("A universe, source character and target character are required.", 400);
+  }
+
+  const universe = await getUniverse(env, universeId);
+  if (!universe) return jsonError("Universe not found.", 404);
+
+  const endpointError = await validateRelationshipEndpoints(
+    env, universeId, sourceId, targetId,
+  );
+  if (endpointError) return jsonError(endpointError, 400);
+
+  const directionality = body.directionality ?? "directed";
+  if (directionality !== "directed" && directionality !== "undirected") {
+    return jsonError("Invalid relationship directionality.", 400);
+  }
+
+  const category = body.relationship_category ?? "other";
+  if (
+    typeof category !== "string" ||
+    !RELATIONSHIP_CATEGORIES.includes(
+      category as typeof RELATIONSHIP_CATEGORIES[number],
+    )
+  ) {
+    return jsonError("Invalid relationship category.", 400);
+  }
+
+  const customCategory =
+    typeof body.custom_category === "string"
+      ? body.custom_category.trim().slice(0, 100) || null
+      : null;
+
+  if (category === "custom" && !customCategory) {
+    return jsonError("A name is required for a custom relationship category.", 400);
+  }
+
+  const emotionalStatus =
+    typeof body.emotional_status === "string"
+      ? body.emotional_status.trim().slice(0, 160) || null
+      : null;
+
+  const intensity =
+    body.intensity === undefined || body.intensity === null
+      ? null
+      : Number.isInteger(body.intensity) &&
+        (body.intensity as number) >= 1 &&
+        (body.intensity as number) <= 5
+        ? body.intensity as number
+        : -1;
+
+  if (intensity === -1) {
+    return jsonError("Intensity must be a number from 1 to 5.", 400);
+  }
+
+  const description =
+    typeof body.description === "string"
+      ? body.description.slice(0, 30000) || null
+      : null;
+
+  const history = parseRelationshipHistory(body.history);
+  if (!history) return jsonError("Relationship history must be a valid list.", 400);
+
+  const customFields = parseJsonObject(body.custom_fields);
+  if (!customFields) return jsonError("Custom fields must be a JSON object.", 400);
+
+  const metadata = parseJsonObject(body.metadata);
+  if (!metadata) return jsonError("Metadata must be a JSON object.", 400);
+
+  const label =
+    typeof body.label === "string"
+      ? body.label.trim().slice(0, 200) || null
+      : null;
+
+  const historyJson = JSON.stringify(history);
+  const customFieldsJson = JSON.stringify(customFields);
+  const metadataJson = JSON.stringify(metadata);
+
+  if (customFieldsJson.length > 30000 || metadataJson.length > 10000) {
+    return jsonError("Relationship data is too large.", 400);
+  }
+
+  const id = crypto.randomUUID();
+
+  await env.DB.batch([
+    env.DB.prepare(`
+      INSERT INTO record_links (
+        id, source_record_id, target_record_id,
+        link_type, directionality, label, metadata_json
+      )
+      VALUES (?, ?, ?, 'relationship', ?, ?, ?)
+    `).bind(
+      id, sourceId, targetId, directionality, label, metadataJson,
     ),
+
+    env.DB.prepare(`
+      INSERT INTO relationship_details (
+        record_link_id, universe_id, relationship_category,
+        custom_category, emotional_status, intensity,
+        description, history_json, custom_fields_json
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).bind(
+      id, universeId, category, customCategory,
+      emotionalStatus, intensity, description,
+      historyJson, customFieldsJson,
+    ),
+  ]);
+
+  return Response.json({
+    status: "created",
+    relationship: await getRelationship(env, id),
+  }, { status: 201 });
+}
+
+async function updateRelationship(
+  request: Request,
+  env: Env,
+  id: string,
+): Promise<Response> {
+  const existing = await getRelationship(env, id);
+  if (!existing) return jsonError("Relationship not found.", 404);
+
+  let body: Record<string, unknown>;
+
+  try {
+    body = await request.json() as Record<string, unknown>;
+  } catch {
+    return jsonError("Invalid JSON request body.", 400);
+  }
+
+  const sourceId =
+    body.source_record_id === undefined
+      ? existing.source_record_id
+      : typeof body.source_record_id === "string"
+        ? body.source_record_id.trim()
+        : "";
+
+  const targetId =
+    body.target_record_id === undefined
+      ? existing.target_record_id
+      : typeof body.target_record_id === "string"
+        ? body.target_record_id.trim()
+        : "";
+
+  const endpointError = await validateRelationshipEndpoints(
+    env, existing.universe_id, sourceId, targetId,
+  );
+  if (endpointError) return jsonError(endpointError, 400);
+
+  const directionality = body.directionality ?? existing.directionality;
+  if (directionality !== "directed" && directionality !== "undirected") {
+    return jsonError("Invalid relationship directionality.", 400);
+  }
+
+  const category = body.relationship_category ?? existing.relationship_category;
+  if (
+    typeof category !== "string" ||
+    !RELATIONSHIP_CATEGORIES.includes(
+      category as typeof RELATIONSHIP_CATEGORIES[number],
+    )
+  ) {
+    return jsonError("Invalid relationship category.", 400);
+  }
+
+  const customCategory =
+    body.custom_category === undefined
+      ? existing.custom_category
+      : typeof body.custom_category === "string"
+        ? body.custom_category.trim().slice(0, 100) || null
+        : null;
+
+  if (category === "custom" && !customCategory) {
+    return jsonError("A name is required for a custom relationship category.", 400);
+  }
+
+  const emotionalStatus =
+    body.emotional_status === undefined
+      ? existing.emotional_status
+      : typeof body.emotional_status === "string"
+        ? body.emotional_status.trim().slice(0, 160) || null
+        : null;
+
+  const intensity =
+    body.intensity === undefined
+      ? existing.intensity
+      : body.intensity === null
+        ? null
+        : Number.isInteger(body.intensity) &&
+          (body.intensity as number) >= 1 &&
+          (body.intensity as number) <= 5
+          ? body.intensity as number
+          : -1;
+
+  if (intensity === -1) {
+    return jsonError("Intensity must be a number from 1 to 5.", 400);
+  }
+
+  const description =
+    body.description === undefined
+      ? existing.description
+      : typeof body.description === "string"
+        ? body.description.slice(0, 30000) || null
+        : null;
+
+  let historyJson = existing.history_json;
+  if (body.history !== undefined) {
+    const history = parseRelationshipHistory(body.history);
+    if (!history) return jsonError("Relationship history must be a valid list.", 400);
+    historyJson = JSON.stringify(history);
+  }
+
+  let customFieldsJson = existing.custom_fields_json;
+  if (body.custom_fields !== undefined) {
+    const fields = parseJsonObject(body.custom_fields);
+    if (!fields) return jsonError("Custom fields must be a JSON object.", 400);
+    customFieldsJson = JSON.stringify(fields);
+    if (customFieldsJson.length > 30000) {
+      return jsonError("Custom fields are too large.", 400);
+    }
+  }
+
+  let metadataJson = existing.metadata_json;
+  if (body.metadata !== undefined) {
+    const metadata = parseJsonObject(body.metadata);
+    if (!metadata) return jsonError("Metadata must be a JSON object.", 400);
+    metadataJson = JSON.stringify(metadata);
+    if (metadataJson.length > 10000) {
+      return jsonError("Metadata is too large.", 400);
+    }
+  }
+
+  const label =
+    body.label === undefined
+      ? existing.label
+      : typeof body.label === "string"
+        ? body.label.trim().slice(0, 200) || null
+        : null;
+
+  await env.DB.batch([
+    env.DB.prepare(`
+      UPDATE record_links
+      SET source_record_id = ?,
+          target_record_id = ?,
+          directionality = ?,
+          label = ?,
+          metadata_json = ?
+      WHERE id = ? AND link_type = 'relationship'
+    `).bind(
+      sourceId, targetId, directionality,
+      label, metadataJson, id,
+    ),
+
+    env.DB.prepare(`
+      UPDATE relationship_details
+      SET relationship_category = ?,
+          custom_category = ?,
+          emotional_status = ?,
+          intensity = ?,
+          description = ?,
+          history_json = ?,
+          custom_fields_json = ?,
+          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+      WHERE record_link_id = ?
+    `).bind(
+      category, customCategory, emotionalStatus,
+      intensity, description, historyJson,
+      customFieldsJson, id,
+    ),
+  ]);
+
+  return Response.json({
+    status: "updated",
+    relationship: await getRelationship(env, id),
+  });
+}
+
+async function deleteRelationship(
+  env: Env,
+  id: string,
+): Promise<Response> {
+  const existing = await getRelationship(env, id);
+  if (!existing) return jsonError("Relationship not found.", 404);
+
+  const result = await env.DB.prepare(`
+    DELETE FROM record_links
+    WHERE id = ? AND link_type = 'relationship'
+  `).bind(id).run();
+
+  if (result.meta.changes !== 1) {
+    return jsonError("The relationship could not be deleted.", 409);
+  }
+
+  return Response.json({
+    status: "deleted",
+    deleted: {
+      id: existing.id,
+      source_name: existing.source_name,
+      target_name: existing.target_name,
+    },
+    message: "The relationship was deleted. Neither character was affected.",
   });
 }
 
@@ -2149,27 +2032,15 @@ export default {
       }
 
       try {
-        const [
-          universes,
-          characters,
-          works,
-          media,
-        ] = await Promise.all([
-          env.DB.prepare(
-            "SELECT COUNT(*) AS total FROM universes",
-          ).first<{ total: number }>(),
-
-          env.DB.prepare(
-            "SELECT COUNT(*) AS total FROM characters",
-          ).first<{ total: number }>(),
-
-          env.DB.prepare(
-            "SELECT COUNT(*) AS total FROM literature_works",
-          ).first<{ total: number }>(),
-
-          env.DB.prepare(
-            "SELECT COUNT(*) AS total FROM media_assets",
-          ).first<{ total: number }>(),
+        const [universes, characters, works, media] = await Promise.all([
+          env.DB.prepare("SELECT COUNT(*) AS total FROM universes")
+            .first<{ total: number }>(),
+          env.DB.prepare("SELECT COUNT(*) AS total FROM characters")
+            .first<{ total: number }>(),
+          env.DB.prepare("SELECT COUNT(*) AS total FROM literature_works")
+            .first<{ total: number }>(),
+          env.DB.prepare("SELECT COUNT(*) AS total FROM media_assets")
+            .first<{ total: number }>(),
         ]);
 
         return Response.json({
@@ -2182,10 +2053,7 @@ export default {
           },
         });
       } catch {
-        return jsonError(
-          "Could not retrieve archive statistics.",
-          500,
-        );
+        return jsonError("Could not retrieve archive statistics.", 500);
       }
     }
 
@@ -2198,24 +2066,14 @@ export default {
         }
 
         if (request.method === "POST") {
-          return await createUniverse(
-            request,
-            env,
-            adminEmail,
-          );
+          return await createUniverse(request, env, adminEmail);
         }
 
         return jsonError("Method not allowed.", 405);
       } catch (error) {
-        return jsonError(
-          "Could not process the universe request.",
-          500,
-          {
-            debug: error instanceof Error
-              ? error.message
-              : String(error),
-          },
-        );
+        return jsonError("Could not process the universe request.", 500, {
+          debug: error instanceof Error ? error.message : String(error),
+        });
       }
     }
 
@@ -2238,45 +2096,23 @@ export default {
 
       try {
         if (action === "archive") {
-          if (request.method !== "POST") {
-            return jsonError("Method not allowed.", 405);
-          }
-
-          return await archiveUniverse(
-            env,
-            id,
-            adminEmail,
-          );
+          if (request.method !== "POST") return jsonError("Method not allowed.", 405);
+          return await archiveUniverse(env, id, adminEmail);
         }
 
         if (action === "deletion-check") {
-          if (request.method !== "GET") {
-            return jsonError("Method not allowed.", 405);
-          }
-
+          if (request.method !== "GET") return jsonError("Method not allowed.", 405);
           return await checkUniverseDeletion(env, id);
         }
 
         if (request.method === "GET") {
           const universe = await getUniverse(env, id);
-
-          if (!universe) {
-            return jsonError("Universe not found.", 404);
-          }
-
-          return Response.json({
-            status: "online",
-            universe,
-          });
+          if (!universe) return jsonError("Universe not found.", 404);
+          return Response.json({ status: "online", universe });
         }
 
         if (request.method === "PATCH") {
-          return await updateUniverse(
-            request,
-            env,
-            id,
-            adminEmail,
-          );
+          return await updateUniverse(request, env, id, adminEmail);
         }
 
         if (request.method === "DELETE") {
@@ -2285,15 +2121,9 @@ export default {
 
         return jsonError("Method not allowed.", 405);
       } catch (error) {
-        return jsonError(
-          "Could not process the universe request.",
-          500,
-          {
-            debug: error instanceof Error
-              ? error.message
-              : String(error),
-          },
-        );
+        return jsonError("Could not process the universe request.", 500, {
+          debug: error instanceof Error ? error.message : String(error),
+        });
       }
     }
 
@@ -2306,28 +2136,18 @@ export default {
         }
 
         if (request.method === "POST") {
-          return await createCharacter(
-            request,
-            env,
-            adminEmail,
-          );
+          return await createCharacter(request, env, adminEmail);
         }
 
         return jsonError("Method not allowed.", 405);
       } catch (error) {
-        return jsonError(
-          "Could not process the character request.",
-          500,
-          {
-            debug: error instanceof Error
-              ? error.message
-              : String(error),
-          },
-        );
+        return jsonError("Could not process the character request.", 500, {
+          debug: error instanceof Error ? error.message : String(error),
+        });
       }
     }
 
-    /* CHARACTER AND CHARACTER VERSION ROUTES */
+    /* CHARACTER VERSION ROUTES */
 
     const characterVersionMatch = path.match(
       /^\/admin\/api\/characters\/([^/]+)\/versions(?:\/([^/]+))?$/,
@@ -2337,9 +2157,7 @@ export default {
       let characterId: string;
 
       try {
-        characterId = decodeURIComponent(
-          characterVersionMatch[1],
-        );
+        characterId = decodeURIComponent(characterVersionMatch[1]);
       } catch {
         return jsonError("Invalid character ID.", 400);
       }
@@ -2353,15 +2171,11 @@ export default {
           }
 
           return await createCharacterVersion(
-            request,
-            env,
-            characterId,
-            adminEmail,
+            request, env, characterId, adminEmail,
           );
         }
 
         let versionId: string;
-
         try {
           versionId = decodeURIComponent(versionIdPart);
         } catch {
@@ -2369,46 +2183,22 @@ export default {
         }
 
         if (request.method === "GET") {
-          const version = await getCharacterVersion(
-            env,
-            characterId,
-            versionId,
-          );
-
-          if (!version) {
-            return jsonError(
-              "Character version not found.",
-              404,
-            );
-          }
-
-          return Response.json({
-            status: "online",
-            version,
-          });
+          const version = await getCharacterVersion(env, characterId, versionId);
+          if (!version) return jsonError("Character version not found.", 404);
+          return Response.json({ status: "online", version });
         }
 
         if (request.method === "PATCH") {
           return await updateCharacterVersion(
-            request,
-            env,
-            characterId,
-            versionId,
-            adminEmail,
+            request, env, characterId, versionId, adminEmail,
           );
         }
 
         return jsonError("Method not allowed.", 405);
       } catch (error) {
-        return jsonError(
-          "Could not process the character version request.",
-          500,
-          {
-            debug: error instanceof Error
-              ? error.message
-              : String(error),
-          },
-        );
+        return jsonError("Could not process the character version request.", 500, {
+          debug: error instanceof Error ? error.message : String(error),
+        });
       }
     }
 
@@ -2430,15 +2220,9 @@ export default {
       try {
         if (request.method === "GET") {
           const character = await getCharacter(env, id);
+          if (!character) return jsonError("Character not found.", 404);
 
-          if (!character) {
-            return jsonError("Character not found.", 404);
-          }
-
-          const versions = await getCharacterVersions(
-            env,
-            id,
-          );
+          const versions = await getCharacterVersions(env, id);
 
           return Response.json({
             status: "online",
@@ -2448,25 +2232,76 @@ export default {
         }
 
         if (request.method === "PATCH") {
-          return await updateCharacter(
-            request,
-            env,
-            id,
-            adminEmail,
-          );
+          return await updateCharacter(request, env, id, adminEmail);
         }
 
         return jsonError("Method not allowed.", 405);
       } catch (error) {
-        return jsonError(
-          "Could not process the character request.",
-          500,
-          {
-            debug: error instanceof Error
-              ? error.message
-              : String(error),
-          },
-        );
+        return jsonError("Could not process the character request.", 500, {
+          debug: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+
+    /* RELATIONSHIP COLLECTION */
+
+    if (path === "/admin/api/relationships") {
+      try {
+        if (request.method === "GET") {
+          return await listRelationships(request, env);
+        }
+
+        if (request.method === "POST") {
+          return await createRelationship(request, env);
+        }
+
+        return jsonError("Method not allowed.", 405);
+      } catch (error) {
+        return jsonError("Could not process the relationship request.", 500, {
+          debug: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+
+    /* INDIVIDUAL RELATIONSHIP */
+
+    const relationshipMatch = path.match(
+      /^\/admin\/api\/relationships\/([^/]+)$/,
+    );
+
+    if (relationshipMatch) {
+      let id: string;
+
+      try {
+        id = decodeURIComponent(relationshipMatch[1]);
+      } catch {
+        return jsonError("Invalid relationship ID.", 400);
+      }
+
+      try {
+        if (request.method === "GET") {
+          const relationship = await getRelationship(env, id);
+          if (!relationship) return jsonError("Relationship not found.", 404);
+
+          return Response.json({
+            status: "online",
+            relationship,
+          });
+        }
+
+        if (request.method === "PATCH") {
+          return await updateRelationship(request, env, id);
+        }
+
+        if (request.method === "DELETE") {
+          return await deleteRelationship(env, id);
+        }
+
+        return jsonError("Method not allowed.", 405);
+      } catch (error) {
+        return jsonError("Could not process the relationship request.", 500, {
+          debug: error instanceof Error ? error.message : String(error),
+        });
       }
     }
 
@@ -2481,26 +2316,20 @@ export default {
         return Response.json({
           status: "online",
           archive: "The Nightjar Archive",
-          database:
-            result?.connected === 1 ? "connected" : "error",
+          database: result?.connected === 1 ? "connected" : "error",
           message: "The archive backend is running.",
         });
       } catch {
-        return Response.json(
-          {
-            status: "error",
-            database: "disconnected",
-            message: "The database connection failed.",
-          },
-          { status: 500 },
-        );
+        return Response.json({
+          status: "error",
+          database: "disconnected",
+          message: "The database connection failed.",
+        }, { status: 500 });
       }
     }
 
     if (path === "/api/storage/health") {
-      if (request.method !== "GET") {
-        return jsonError("Method not allowed.", 405);
-      }
+      if (request.method !== "GET") return jsonError("Method not allowed.", 405);
 
       try {
         await env.MEDIA.list({ limit: 1 });
@@ -2512,22 +2341,17 @@ export default {
           message: "R2 storage is accessible.",
         });
       } catch {
-        return Response.json(
-          {
-            status: "error",
-            storage: "disconnected",
-            bucket: "nightjar-media",
-            message: "R2 storage could not be accessed.",
-          },
-          { status: 500 },
-        );
+        return Response.json({
+          status: "error",
+          storage: "disconnected",
+          bucket: "nightjar-media",
+          message: "R2 storage could not be accessed.",
+        }, { status: 500 });
       }
     }
 
     if (path === "/api/backups/health") {
-      if (request.method !== "GET") {
-        return jsonError("Method not allowed.", 405);
-      }
+      if (request.method !== "GET") return jsonError("Method not allowed.", 405);
 
       try {
         await env.BACKUPS.list({ limit: 1 });
@@ -2539,18 +2363,16 @@ export default {
           message: "Backup storage is accessible.",
         });
       } catch {
-        return Response.json(
-          {
-            status: "error",
-            storage: "disconnected",
-            bucket: "nightjar-backups",
-            message: "Backup storage could not be accessed.",
-          },
-          { status: 500 },
-        );
+        return Response.json({
+          status: "error",
+          storage: "disconnected",
+          bucket: "nightjar-backups",
+          message: "Backup storage could not be accessed.",
+        }, { status: 500 });
       }
     }
 
     return new Response("Not found", { status: 404 });
   },
 };
+
