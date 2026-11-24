@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import "./admin.css";
 import "./universes.css";
+import CharactersWorkspace from "./CharactersWorkspace";
 
 const navigation = [
   { id: "overview", label: "Overview", icon: "⌂" },
@@ -723,8 +724,12 @@ function AdminApp() {
             </section>
           )}
 
-          {activeSection !== "overview" && activeSection !== "universes" && (
-            <header className="admin-page-heading">
+          {activeSection === "characters" && <CharactersWorkspace />}
+
+{activeSection !== "overview" &&
+  activeSection !== "universes" &&
+  activeSection !== "characters" && (
+  <header className="admin-page-heading">
               <span className="admin-eyebrow">CURATOR WORKSPACE</span>
               <h1>{activeItem?.label}</h1>
               <p>This workspace is being prepared.</p>
