@@ -99,8 +99,6 @@ interface RelationshipStrandRecord {
   visibility: string;
   description: string | null;
   sort_order: number;
-  created_at: string;
-  updated_at: string;
 }
 
 interface RelationshipPerspectiveRecord {
@@ -110,9 +108,9 @@ interface RelationshipPerspectiveRecord {
   other_character_version_id: string;
   perspective_mode: string;
   notes: string | null;
-  perspective_character_name?: string;
-  other_character_name?: string;
-  strands?: RelationshipStrandRecord[];
+  perspective_character_name: string;
+  other_character_name: string;
+  strands: RelationshipStrandRecord[];
 }
 
 interface RelationshipRecord {
@@ -122,24 +120,9 @@ interface RelationshipRecord {
   character_b_version_id: string;
   title: string | null;
   notes: string | null;
-  created_at: string;
-  updated_at: string;
-  character_a_name?: string;
-  character_b_name?: string;
+  character_a_name: string;
+  character_b_name: string;
   perspectives: RelationshipPerspectiveRecord[];
-}
-
-interface RelationshipHistoryRecord {
-  id: string;
-  strand_id: string;
-  change_type: string;
-  snapshot_json: string;
-  change_summary: string | null;
-  effective_date: string | null;
-  date_precision: string;
-  related_record_id: string | null;
-  changed_by: string | null;
-  created_at: string;
 }
 
 interface DependencyCheck {
@@ -161,16 +144,6 @@ const VISIBILITIES = [
   "private",
   "unlisted",
   "public",
-] as const;
-
-const RELATIONSHIP_CATEGORIES = [
-  "family",
-  "romantic",
-  "friendship",
-  "conflict",
-  "professional",
-  "other",
-  "custom",
 ] as const;
 
 const UNIVERSE_DEPENDENCIES: DependencyCheck[] = [
@@ -215,17 +188,7 @@ const UNIVERSE_DEPENDENCIES: DependencyCheck[] = [
   { label: "Record community settings", sql: "SELECT COUNT(*) AS total FROM record_community_settings WHERE record_id = ?" },
   { label: "Record publication settings", sql: "SELECT COUNT(*) AS total FROM record_publication_settings WHERE record_id = ?" },
   { label: "Record publications", sql: "SELECT COUNT(*) AS total FROM record_publications WHERE record_id = ?" },
-  {
-  label: "Relationship history",
-  sql: `
-    SELECT COUNT(*) AS total
-    FROM relationship_history rh
-    INNER JOIN relationship_strands rs ON rs.id = rh.strand_id
-    INNER JOIN relationship_perspectives rp ON rp.id = rs.perspective_id
-    INNER JOIN relationship_connections rc ON rc.id = rp.connection_id
-    WHERE rc.universe_id = ?
-  `,
-},
+  { label: "Relationship history", sql: "SELECT COUNT(*) AS total FROM relationship_history rh INNER JOIN relationship_strands rs ON rs.id = rh.strand_id INNER JOIN relationship_perspectives rp ON rp.id = rs.perspective_id INNER JOIN relationship_connections rc ON rc.id = rp.connection_id WHERE rc.universe_id = ?" },
   { label: "Site navigation references", sql: "SELECT COUNT(*) AS total FROM site_navigation_items WHERE target_record_id = ?" },
   { label: "Spoiler reveal regions", sql: "SELECT COUNT(*) AS total FROM spoiler_reveal_regions WHERE record_id = ?" },
   { label: "World event links", sql: "SELECT COUNT(*) AS total FROM world_event_links WHERE related_record_id = ?" },
@@ -482,18 +445,6 @@ function parseAliases(
   }
 
   return aliases.slice(0, 100);
-}
-
-function parseRelationshipHistory(
-  value: unknown,
-  fallback: unknown[] = [],
-): unknown[] | null {
-  if (value === undefined) return fallback;
-  if (!Array.isArray(value)) return null;
-
-  if (JSON.stringify(value).length > 50000) return null;
-
-  return value;
 }
 
 /* =====================================================
@@ -1573,46 +1524,30 @@ async function updateCharacterVersion(
    RELATIONSHIPS
 ===================================================== */
 
-const RELATIONSHIP_TYPES = [
-  "family",
-  "romantic",
-  "friendship",
-  "conflict",
-  "professional",
-  "other",
-] as const;
-
-const HISTORY_CHANGE_TYPES = [
-  "created",
-  "updated",
-  "ended",
-  "reinstated",
-  "other",
-] as const;
-
-const HISTORY_DATE_PRECISIONS = [
-  "exact",
-  "approximate",
-  "year",
-  "unknown",
-] as const;
-
 interface RelationshipVersionEndpoint {
   record_id: string;
   character_id: string;
   canonical_name: string;
 }
 
-interface NormalisedStrand {
-  relationship_type: string;
-  custom_label: string | null;
-  color: string | null;
-  intensity: number | null;
-  status: "active" | "ended";
-  visibility: "private" | "public";
-  description: string | null;
-  sort_order: number;
+interface RelationshipHistoryRecord {
+  id: string;
+  strand_id: string;
+  change_type: string;
+  snapshot_json: string;
+  change_summary: string | null;
+  effective_date: string | null;
+  date_precision: string;
+  related_record_id: string | null;
+  changed_by: string | null;
+  created_at: string;
 }
+
+const HISTORY_CHANGE_TYPES = [
+  "created", "updated", "ended", "reinstated", "other",
+] as const;
+
+type HistoryChangeType = typeof HISTORY_CHANGE_TYPES[number];
 
 async function getRelationship(
   env: Env,
@@ -1620,99 +1555,90 @@ async function getRelationship(
 ): Promise<RelationshipRecord | null> {
   const connection = await env.DB.prepare(`
     SELECT
-      rc.*,
-      ac.canonical_name AS character_a_name,
-      bc.canonical_name AS character_b_name
+      rc.id, rc.universe_id,
+      rc.character_a_version_id, rc.character_b_version_id,
+      rc.title, rc.notes,
+      ca.canonical_name AS character_a_name,
+      cb.canonical_name AS character_b_name
     FROM relationship_connections rc
-    INNER JOIN character_versions av
-      ON av.record_id = rc.character_a_version_id
-    INNER JOIN characters ac
-      ON ac.record_id = av.character_id
-    INNER JOIN character_versions bv
-      ON bv.record_id = rc.character_b_version_id
-    INNER JOIN characters bc
-      ON bc.record_id = bv.character_id
+    INNER JOIN character_versions cva ON cva.record_id = rc.character_a_version_id
+    INNER JOIN characters ca ON ca.record_id = cva.character_id
+    INNER JOIN character_versions cvb ON cvb.record_id = rc.character_b_version_id
+    INNER JOIN characters cb ON cb.record_id = cvb.character_id
     WHERE rc.id = ?
-  `).bind(id).first<RelationshipRecord>();
+  `).bind(id).first<Omit<RelationshipRecord, "perspectives">>();
 
   if (!connection) return null;
 
   const perspectiveResult = await env.DB.prepare(`
     SELECT
-      rp.*,
+      rp.id, rp.connection_id,
+      rp.perspective_character_version_id,
+      rp.other_character_version_id,
+      rp.perspective_mode, rp.notes,
       pc.canonical_name AS perspective_character_name,
       oc.canonical_name AS other_character_name
     FROM relationship_perspectives rp
-    INNER JOIN character_versions pvc
-      ON pvc.record_id = rp.perspective_character_version_id
-    INNER JOIN characters pc
-      ON pc.record_id = pvc.character_id
-    INNER JOIN character_versions ovc
-      ON ovc.record_id = rp.other_character_version_id
-    INNER JOIN characters oc
-      ON oc.record_id = ovc.character_id
+    INNER JOIN character_versions pcv ON pcv.record_id = rp.perspective_character_version_id
+    INNER JOIN characters pc ON pc.record_id = pcv.character_id
+    INNER JOIN character_versions ocv ON ocv.record_id = rp.other_character_version_id
+    INNER JOIN characters oc ON oc.record_id = ocv.character_id
     WHERE rp.connection_id = ?
     ORDER BY pc.canonical_name COLLATE NOCASE ASC
-  `).bind(id).all<RelationshipPerspectiveRecord>();
+  `).bind(id).all<Omit<RelationshipPerspectiveRecord, "strands">>();
 
-  const perspectives = await Promise.all(
-    perspectiveResult.results.map(async (perspective) => {
-      const strands = await env.DB.prepare(`
-        SELECT *
-        FROM relationship_strands
-        WHERE perspective_id = ?
-        ORDER BY sort_order ASC, created_at ASC
-      `).bind(perspective.id).all<RelationshipStrandRecord>();
+  const perspectives: RelationshipPerspectiveRecord[] = [];
+  for (const perspective of perspectiveResult.results) {
+    const strands = await env.DB.prepare(`
+      SELECT id, perspective_id, relationship_type, custom_label,
+        color, intensity, status, visibility, description, sort_order
+      FROM relationship_strands
+      WHERE perspective_id = ?
+      ORDER BY sort_order ASC, created_at ASC
+    `).bind(perspective.id).all<RelationshipStrandRecord>();
 
-      return {
-        ...perspective,
-        strands: strands.results,
-      };
-    }),
-  );
+    perspectives.push({ ...perspective, strands: strands.results });
+  }
 
-  return {
-    ...connection,
-    perspectives,
-  };
+  return { ...connection, perspectives };
 }
 
 async function listRelationships(
   request: Request,
   env: Env,
 ): Promise<Response> {
-  const url = new URL(request.url);
-  const universeId = url.searchParams.get("universe_id");
-
-  if (!universeId) {
-    return jsonError("A universe ID is required.", 400);
-  }
-
-  const universe = await getUniverse(env, universeId);
-
-  if (!universe) {
-    return jsonError("Universe not found.", 404);
-  }
+  const universeId = new URL(request.url).searchParams.get("universe_id");
+  if (!universeId) return jsonError("A universe ID is required.", 400);
+  if (!await getUniverse(env, universeId)) return jsonError("Universe not found.", 404);
 
   const result = await env.DB.prepare(`
-    SELECT id
-    FROM relationship_connections
+    SELECT id FROM relationship_connections
     WHERE universe_id = ?
-    ORDER BY title COLLATE NOCASE ASC, created_at ASC
+    ORDER BY created_at DESC
   `).bind(universeId).all<{ id: string }>();
 
-  const relationships = await Promise.all(
-    result.results.map((item) => getRelationship(env, item.id)),
-  );
+  const relationships: RelationshipRecord[] = [];
+  for (const row of result.results) {
+    const relationship = await getRelationship(env, row.id);
+    if (relationship) relationships.push(relationship);
+  }
 
   return Response.json({
-    status: "online",
-    universe_id: universeId,
-    relationships: relationships.filter(
-      (item): item is RelationshipRecord => item !== null,
-    ),
-    total: relationships.length,
+    status: "online", universe_id: universeId,
+    relationships, total: relationships.length,
   });
+}
+
+async function getRelationshipVersion(
+  env: Env,
+  versionId: string,
+): Promise<RelationshipVersionEndpoint | null> {
+  return env.DB.prepare(`
+    SELECT cv.record_id, cv.character_id, c.canonical_name
+    FROM character_versions cv
+    INNER JOIN characters c ON c.record_id = cv.character_id
+    WHERE cv.record_id = ?
+  `).bind(versionId).first<RelationshipVersionEndpoint>();
 }
 
 async function validateRelationshipEndpoints(
@@ -1720,212 +1646,71 @@ async function validateRelationshipEndpoints(
   universeId: string,
   characterAId: string,
   characterBId: string,
-): Promise<{
-  error: string | null;
-  characterA: RelationshipVersionEndpoint | null;
-  characterB: RelationshipVersionEndpoint | null;
-}> {
-  if (characterAId === characterBId) {
-    return {
-      error: "A character cannot have a relationship with themselves.",
-      characterA: null,
-      characterB: null,
-    };
+): Promise<string | null> {
+  if (!characterAId || !characterBId || characterAId === characterBId) {
+    return "Choose two different character versions.";
   }
-
-  const [characterA, characterB] = await Promise.all([
-    env.DB.prepare(`
-      SELECT
-        cv.record_id,
-        cv.character_id,
-        c.canonical_name
-      FROM character_versions cv
-      INNER JOIN characters c
-        ON c.record_id = cv.character_id
-      WHERE cv.record_id = ?
-        AND cv.universe_id = ?
-    `).bind(characterAId, universeId)
-      .first<RelationshipVersionEndpoint>(),
-
-    env.DB.prepare(`
-      SELECT
-        cv.record_id,
-        cv.character_id,
-        c.canonical_name
-      FROM character_versions cv
-      INNER JOIN characters c
-        ON c.record_id = cv.character_id
-      WHERE cv.record_id = ?
-        AND cv.universe_id = ?
-    `).bind(characterBId, universeId)
-      .first<RelationshipVersionEndpoint>(),
+  const [a, b] = await Promise.all([
+    env.DB.prepare("SELECT record_id FROM character_versions WHERE record_id = ? AND universe_id = ?")
+      .bind(characterAId, universeId).first(),
+    env.DB.prepare("SELECT record_id FROM character_versions WHERE record_id = ? AND universe_id = ?")
+      .bind(characterBId, universeId).first(),
   ]);
-
-  if (!characterA) {
-    return {
-      error: "The first character does not have a version in this universe.",
-      characterA: null,
-      characterB: null,
-    };
-  }
-
-  if (!characterB) {
-    return {
-      error: "The second character does not have a version in this universe.",
-      characterA: null,
-      characterB: null,
-    };
-  }
-
-  return {
-    error: null,
-    characterA,
-    characterB,
-  };
+  if (!a || !b) return "Both characters must have versions in the selected universe.";
+  return null;
 }
 
-function normaliseStrand(
-  value: unknown,
-  defaultSortOrder = 0,
-  existing?: RelationshipStrandRecord,
-): NormalisedStrand | null {
-  if (
-    value === null ||
-    typeof value !== "object" ||
-    Array.isArray(value)
-  ) {
-    return null;
-  }
-
+function normaliseStrand(value: unknown): Omit<RelationshipStrandRecord, "id" | "perspective_id"> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const body = value as Record<string, unknown>;
-
-  const relationshipType =
-    body.relationship_type === undefined
-      ? existing?.relationship_type ?? "other"
-      : typeof body.relationship_type === "string"
-        ? body.relationship_type.trim().slice(0, 60) || "other"
-        : "";
-
-  if (!relationshipType) return null;
-
-  const intensity =
-    body.intensity === undefined
-      ? existing?.intensity ?? null
-      : body.intensity === null
-        ? null
-        : typeof body.intensity === "number" &&
-          Number.isFinite(body.intensity) &&
-          body.intensity >= 0 &&
-          body.intensity <= 100
-          ? body.intensity
-          : -1;
-
-  if (intensity === -1) return null;
-
-  const status =
-    body.status === undefined
-      ? existing?.status ?? "active"
-      : body.status;
-
-  if (status !== "active" && status !== "ended") {
-    return null;
-  }
-
-  const visibility =
-    body.visibility === undefined
-      ? existing?.visibility ?? "public"
-      : body.visibility;
-
-  if (visibility !== "private" && visibility !== "public") {
-    return null;
-  }
-
-  const customLabel =
-    body.custom_label === undefined
-      ? existing?.custom_label ?? null
-      : typeof body.custom_label === "string"
-        ? body.custom_label.trim().slice(0, 160) || null
-        : null;
-
-  const color =
-    body.color === undefined
-      ? existing?.color ?? null
-      : typeof body.color === "string"
-        ? body.color.trim().slice(0, 40) || null
-        : null;
-
-  const description =
-    body.description === undefined
-      ? existing?.description ?? null
-      : typeof body.description === "string"
-        ? body.description.slice(0, 30000) || null
-        : null;
-
-  const sortOrder =
-    body.sort_order === undefined
-      ? existing?.sort_order ?? defaultSortOrder
-      : Number.isInteger(body.sort_order) &&
-        (body.sort_order as number) >= 0
-        ? Math.min(body.sort_order as number, 1000000)
-        : -1;
-
-  if (sortOrder < 0) return null;
-
+  const relationshipType = typeof body.relationship_type === "string"
+    ? body.relationship_type.trim().slice(0, 60) : "other";
+  const customLabel = typeof body.custom_label === "string"
+    ? body.custom_label.trim().slice(0, 160) || null : null;
+  const color = typeof body.color === "string"
+    ? body.color.trim().slice(0, 40) || null : null;
+  const intensity = body.intensity === undefined || body.intensity === null
+    ? null
+    : typeof body.intensity === "number" && Number.isFinite(body.intensity) && body.intensity >= 0 && body.intensity <= 100
+      ? body.intensity : -1;
+  const status = body.status ?? "active";
+  const visibility = body.visibility ?? "public";
+  const description = typeof body.description === "string"
+    ? body.description.slice(0, 30000) || null : null;
+  const sortOrder = body.sort_order === undefined ? 0 : body.sort_order;
+  if (!relationshipType || intensity === -1) return null;
+  if (status !== "active" && status !== "ended") return null;
+  if (visibility !== "private" && visibility !== "public") return null;
+  if (!Number.isInteger(sortOrder) || (sortOrder as number) < 0) return null;
   return {
-    relationship_type: relationshipType,
-    custom_label: customLabel,
-    color,
-    intensity,
-    status,
-    visibility,
-    description,
-    sort_order: sortOrder,
+    relationship_type: relationshipType, custom_label: customLabel,
+    color, intensity, status, visibility, description,
+    sort_order: Math.min(sortOrder as number, 1000000),
   };
 }
 
-function strandSnapshot(
-  id: string,
-  perspectiveId: string,
-  strand: NormalisedStrand,
-): Record<string, unknown> {
-  return {
-    id,
-    perspective_id: perspectiveId,
-    ...strand,
-  };
+function strandSnapshot(strand: Omit<RelationshipStrandRecord, "id" | "perspective_id">): Record<string, unknown> {
+  return { ...strand };
 }
 
 function makeHistoryStatement(
   env: Env,
   strandId: string,
-  changeType: typeof HISTORY_CHANGE_TYPES[number],
+  changeType: HistoryChangeType,
   snapshot: Record<string, unknown>,
   changedBy: string | null,
   summary: string | null = null,
   effectiveDate: string | null = null,
-  datePrecision: typeof HISTORY_DATE_PRECISIONS[number] = "exact",
-): D1PreparedStatement {
+  datePrecision: "exact" | "approximate" | "year" | "unknown" = "exact",
+) {
   return env.DB.prepare(`
     INSERT INTO relationship_history (
-      id,
-      strand_id,
-      change_type,
-      snapshot_json,
-      change_summary,
-      effective_date,
-      date_precision,
-      changed_by
-    )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      id, strand_id, change_type, snapshot_json, change_summary,
+      effective_date, date_precision, changed_by
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `).bind(
-    crypto.randomUUID(),
-    strandId,
-    changeType,
-    JSON.stringify(snapshot),
-    summary,
-    effectiveDate,
-    datePrecision,
-    changedBy,
+    crypto.randomUUID(), strandId, changeType, JSON.stringify(snapshot),
+    summary, effectiveDate, datePrecision, changedBy,
   );
 }
 
@@ -1935,286 +1720,80 @@ async function createRelationship(
   email: string | null,
 ): Promise<Response> {
   let body: Record<string, unknown>;
+  try { body = await request.json() as Record<string, unknown>; }
+  catch { return jsonError("Invalid JSON request body.", 400); }
 
-  try {
-    body = await request.json() as Record<string, unknown>;
-  } catch {
-    return jsonError("Invalid JSON request body.", 400);
-  }
-
-  const universeId =
-    typeof body.universe_id === "string"
-      ? body.universe_id.trim()
-      : "";
-
-  const characterAId =
-    typeof body.character_a_version_id === "string"
-      ? body.character_a_version_id.trim()
-      : "";
-
-  const characterBId =
-    typeof body.character_b_version_id === "string"
-      ? body.character_b_version_id.trim()
-      : "";
-
-  if (!universeId || !characterAId || !characterBId) {
-    return jsonError(
-      "A universe and two character versions are required.",
-      400,
-    );
-  }
-
-  const universe = await getUniverse(env, universeId);
-  if (!universe) return jsonError("Universe not found.", 404);
-
-  const endpoints = await validateRelationshipEndpoints(
-    env,
-    universeId,
-    characterAId,
-    characterBId,
-  );
-
-  if (endpoints.error) {
-    return jsonError(endpoints.error, 400);
-  }
+  const universeId = typeof body.universe_id === "string" ? body.universe_id.trim() : "";
+  const characterAId = typeof body.character_a_version_id === "string" ? body.character_a_version_id.trim() : "";
+  const characterBId = typeof body.character_b_version_id === "string" ? body.character_b_version_id.trim() : "";
+  if (!universeId) return jsonError("A universe is required.", 400);
+  if (!await getUniverse(env, universeId)) return jsonError("Universe not found.", 404);
+  const endpointError = await validateRelationshipEndpoints(env, universeId, characterAId, characterBId);
+  if (endpointError) return jsonError(endpointError, 400);
 
   const duplicate = await env.DB.prepare(`
-    SELECT id
-    FROM relationship_connections
-    WHERE universe_id = ?
-      AND (
-        (
-          character_a_version_id = ?
-          AND character_b_version_id = ?
-        )
-        OR
-        (
-          character_a_version_id = ?
-          AND character_b_version_id = ?
-        )
-      )
-  `).bind(
-    universeId,
-    characterAId,
-    characterBId,
-    characterBId,
-    characterAId,
-  ).first<{ id: string }>();
-
-  if (duplicate) {
-    return jsonError(
-      "A relationship between these two character versions already exists.",
-      409,
-      { existing_relationship_id: duplicate.id },
-    );
-  }
-
-  const title =
-    typeof body.title === "string"
-      ? body.title.trim().slice(0, 200) || null
-      : null;
-
-  const notes =
-    typeof body.notes === "string"
-      ? body.notes.slice(0, 30000) || null
-      : null;
-
-  const perspectives = Array.isArray(body.perspectives)
-    ? body.perspectives
-    : [];
-
-  if (perspectives.length < 1 || perspectives.length > 2) {
-    return jsonError(
-      "A relationship must have one or two character perspectives.",
-      400,
-    );
-  }
-
-  const connectionId = crypto.randomUUID();
-  const statements: D1PreparedStatement[] = [];
-
-  statements.push(env.DB.prepare(`
-    INSERT INTO relationship_connections (
-      id,
-      universe_id,
-      character_a_version_id,
-      character_b_version_id,
-      title,
-      notes
+    SELECT id FROM relationship_connections
+    WHERE universe_id = ? AND (
+      (character_a_version_id = ? AND character_b_version_id = ?) OR
+      (character_a_version_id = ? AND character_b_version_id = ?)
     )
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).bind(
-    connectionId,
-    universeId,
-    characterAId,
-    characterBId,
-    title,
-    notes,
-  ));
+  `).bind(universeId, characterAId, characterBId, characterBId, characterAId).first<{ id: string }>();
+  if (duplicate) return jsonError("A connection already exists between these characters.", 409);
 
-  const usedPerspectives = new Set<string>();
+  const perspectives = Array.isArray(body.perspectives) ? body.perspectives : [];
+  if (perspectives.length < 1 || perspectives.length > 2) {
+    return jsonError("A relationship needs one or two perspectives.", 400);
+  }
+  const title = typeof body.title === "string" ? body.title.trim().slice(0, 160) || null : null;
+  const notes = typeof body.notes === "string" ? body.notes.slice(0, 30000) || null : null;
+  const connectionId = crypto.randomUUID();
+  const statements = [env.DB.prepare(`
+    INSERT INTO relationship_connections (
+      id, universe_id, character_a_version_id, character_b_version_id, title, notes
+    ) VALUES (?, ?, ?, ?, ?, ?)
+  `).bind(connectionId, universeId, characterAId, characterBId, title, notes)];
 
-  for (let index = 0; index < perspectives.length; index++) {
-    const raw = perspectives[index];
-
-    if (
-      raw === null ||
-      typeof raw !== "object" ||
-      Array.isArray(raw)
-    ) {
-      return jsonError("Invalid relationship perspective.", 400);
+  const seen = new Set<string>();
+  for (const item of perspectives) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return jsonError("Invalid relationship perspective.", 400);
+    const perspective = item as Record<string, unknown>;
+    const perspectiveCharacterId = typeof perspective.perspective_character_version_id === "string" ? perspective.perspective_character_version_id : "";
+    const otherCharacterId = typeof perspective.other_character_version_id === "string" ? perspective.other_character_version_id : "";
+    if (![characterAId, characterBId].includes(perspectiveCharacterId) || otherCharacterId !== (perspectiveCharacterId === characterAId ? characterBId : characterAId)) {
+      return jsonError("A perspective must run from one connected character to the other.", 400);
     }
-
-    const perspective = raw as Record<string, unknown>;
-
-    const perspectiveCharacterId =
-      typeof perspective.perspective_character_version_id === "string"
-        ? perspective.perspective_character_version_id.trim()
-        : "";
-
-    const otherCharacterId =
-      typeof perspective.other_character_version_id === "string"
-        ? perspective.other_character_version_id.trim()
-        : "";
-
-    const isValidPair =
-      (
-        perspectiveCharacterId === characterAId &&
-        otherCharacterId === characterBId
-      ) ||
-      (
-        perspectiveCharacterId === characterBId &&
-        otherCharacterId === characterAId
-      );
-
-    if (!isValidPair) {
-      return jsonError(
-        "Each perspective must belong to one of the two connected characters.",
-        400,
-      );
-    }
-
-    if (usedPerspectives.has(perspectiveCharacterId)) {
-      return jsonError(
-        "A character can only have one perspective per connection.",
-        400,
-      );
-    }
-
-    usedPerspectives.add(perspectiveCharacterId);
-
-    const perspectiveMode =
-      perspective.perspective_mode ?? "independent";
-
-    if (
-      perspectiveMode !== "independent" &&
-      perspectiveMode !== "paired"
-    ) {
-      return jsonError("Invalid perspective mode.", 400);
-    }
-
-    const perspectiveNotes =
-      typeof perspective.notes === "string"
-        ? perspective.notes.slice(0, 30000) || null
-        : null;
-
+    if (seen.has(perspectiveCharacterId)) return jsonError("A character can only have one perspective per connection.", 400);
+    seen.add(perspectiveCharacterId);
+    const mode = perspective.perspective_mode ?? "independent";
+    if (mode !== "independent" && mode !== "paired") return jsonError("Invalid perspective mode.", 400);
     const perspectiveId = crypto.randomUUID();
-
+    const perspectiveNotes = typeof perspective.notes === "string" ? perspective.notes.slice(0, 20000) || null : null;
     statements.push(env.DB.prepare(`
       INSERT INTO relationship_perspectives (
-        id,
-        connection_id,
-        perspective_character_version_id,
-        other_character_version_id,
-        perspective_mode,
-        notes
-      )
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).bind(
-      perspectiveId,
-      connectionId,
-      perspectiveCharacterId,
-      otherCharacterId,
-      perspectiveMode,
-      perspectiveNotes,
-    ));
+        id, connection_id, perspective_character_version_id,
+        other_character_version_id, perspective_mode, notes
+      ) VALUES (?, ?, ?, ?, ?, ?)
+    `).bind(perspectiveId, connectionId, perspectiveCharacterId, otherCharacterId, mode, perspectiveNotes));
 
-    const strands = Array.isArray(perspective.strands)
-      ? perspective.strands
-      : [];
-
-    for (let strandIndex = 0; strandIndex < strands.length; strandIndex++) {
-      const strand = normaliseStrand(strands[strandIndex], strandIndex);
-
-      if (!strand) {
-        return jsonError(
-          "One of the relationship strands contains invalid information.",
-          400,
-        );
-      }
-
+    const strands = Array.isArray(perspective.strands) ? perspective.strands : [];
+    for (const rawStrand of strands) {
+      const strand = normaliseStrand(rawStrand);
+      if (!strand) return jsonError("One of the relationship strands contains invalid values.", 400);
       const strandId = crypto.randomUUID();
-
       statements.push(env.DB.prepare(`
         INSERT INTO relationship_strands (
-          id,
-          perspective_id,
-          relationship_type,
-          custom_label,
-          color,
-          intensity,
-          status,
-          visibility,
-          description,
-          sort_order
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).bind(
-        strandId,
-        perspectiveId,
-        strand.relationship_type,
-        strand.custom_label,
-        strand.color,
-        strand.intensity,
-        strand.status,
-        strand.visibility,
-        strand.description,
-        strand.sort_order,
-      ));
-
-      statements.push(makeHistoryStatement(
-        env,
-        strandId,
-        "created",
-        strandSnapshot(strandId, perspectiveId, strand),
-        email,
-        "Relationship strand created.",
-      ));
+          id, perspective_id, relationship_type, custom_label, color,
+          intensity, status, visibility, description, sort_order
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).bind(strandId, perspectiveId, strand.relationship_type, strand.custom_label,
+        strand.color, strand.intensity, strand.status, strand.visibility,
+        strand.description, strand.sort_order));
+      statements.push(makeHistoryStatement(env, strandId, "created", strandSnapshot(strand), email, "Relationship strand created"));
     }
   }
 
-  try {
-    await env.DB.batch(statements);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-
-    if (
-      message.toLowerCase().includes("unique") ||
-      message.toLowerCase().includes("constraint")
-    ) {
-      return jsonError(
-        "This relationship already exists or contains a duplicate perspective.",
-        409,
-      );
-    }
-
-    throw error;
-  }
-
-  return Response.json({
-    status: "created",
-    relationship: await getRelationship(env, connectionId),
-  }, { status: 201 });
+  await env.DB.batch(statements);
+  return Response.json({ status: "created", relationship: await getRelationship(env, connectionId) }, { status: 201 });
 }
 
 async function updateRelationship(
@@ -2224,437 +1803,109 @@ async function updateRelationship(
   email: string | null,
 ): Promise<Response> {
   const existing = await getRelationship(env, id);
-
-  if (!existing) {
-    return jsonError("Relationship not found.", 404);
-  }
-
+  if (!existing) return jsonError("Relationship not found.", 404);
   let body: Record<string, unknown>;
+  try { body = await request.json() as Record<string, unknown>; }
+  catch { return jsonError("Invalid JSON request body.", 400); }
 
-  try {
-    body = await request.json() as Record<string, unknown>;
-  } catch {
-    return jsonError("Invalid JSON request body.", 400);
+  const characterAId = body.character_a_version_id === undefined ? existing.character_a_version_id : body.character_a_version_id;
+  const characterBId = body.character_b_version_id === undefined ? existing.character_b_version_id : body.character_b_version_id;
+  if (characterAId !== existing.character_a_version_id || characterBId !== existing.character_b_version_id) {
+    return jsonError("The connected characters cannot be changed. Delete this connection and create a new one instead.", 400);
   }
-
-  if (
-    body.character_a_version_id !== undefined ||
-    body.character_b_version_id !== undefined
-  ) {
-    const proposedA =
-      typeof body.character_a_version_id === "string"
-        ? body.character_a_version_id
-        : existing.character_a_version_id;
-
-    const proposedB =
-      typeof body.character_b_version_id === "string"
-        ? body.character_b_version_id
-        : existing.character_b_version_id;
-
-    const samePair =
-      (
-        proposedA === existing.character_a_version_id &&
-        proposedB === existing.character_b_version_id
-      ) ||
-      (
-        proposedA === existing.character_b_version_id &&
-        proposedB === existing.character_a_version_id
-      );
-
-    if (!samePair) {
-      return jsonError(
-        "The two characters in an existing relationship cannot be replaced.",
-        400,
-      );
-    }
-  }
-
-  const title =
-    body.title === undefined
-      ? existing.title
-      : typeof body.title === "string"
-        ? body.title.trim().slice(0, 200) || null
-        : null;
-
-  const notes =
-    body.notes === undefined
-      ? existing.notes
-      : typeof body.notes === "string"
-        ? body.notes.slice(0, 30000) || null
-        : null;
-
-  const statements: D1PreparedStatement[] = [];
-
-  statements.push(env.DB.prepare(`
+  const title = body.title === undefined ? existing.title : typeof body.title === "string" ? body.title.trim().slice(0, 160) || null : null;
+  const notes = body.notes === undefined ? existing.notes : typeof body.notes === "string" ? body.notes.slice(0, 30000) || null : null;
+  const statements = [env.DB.prepare(`
     UPDATE relationship_connections
-    SET title = ?,
-        notes = ?,
-        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    SET title = ?, notes = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
     WHERE id = ?
-  `).bind(title, notes, id));
+  `).bind(title, notes, id)];
 
   if (body.perspectives !== undefined) {
-    if (!Array.isArray(body.perspectives) || body.perspectives.length > 2) {
-      return jsonError("Invalid relationship perspectives.", 400);
+    if (!Array.isArray(body.perspectives) || body.perspectives.length < 1 || body.perspectives.length > 2) {
+      return jsonError("A relationship needs one or two perspectives.", 400);
     }
-
-    const usedPerspectives = new Set<string>();
-
-    for (let index = 0; index < body.perspectives.length; index++) {
-      const raw = body.perspectives[index];
-
-      if (
-        raw === null ||
-        typeof raw !== "object" ||
-        Array.isArray(raw)
-      ) {
-        return jsonError("Invalid relationship perspective.", 400);
-      }
-
-      const perspective = raw as Record<string, unknown>;
-
-      const perspectiveCharacterId =
-        typeof perspective.perspective_character_version_id === "string"
-          ? perspective.perspective_character_version_id.trim()
-          : "";
-
-      const otherCharacterId =
-        typeof perspective.other_character_version_id === "string"
-          ? perspective.other_character_version_id.trim()
-          : "";
-
-      const isValidPair =
-        (
-          perspectiveCharacterId === existing.character_a_version_id &&
-          otherCharacterId === existing.character_b_version_id
-        ) ||
-        (
-          perspectiveCharacterId === existing.character_b_version_id &&
-          otherCharacterId === existing.character_a_version_id
-        );
-
-      if (!isValidPair) {
-        return jsonError(
-          "Each perspective must belong to one of the connected characters.",
-          400,
-        );
-      }
-
-      if (usedPerspectives.has(perspectiveCharacterId)) {
-        return jsonError(
-          "A character can only have one perspective per connection.",
-          400,
-        );
-      }
-
-      usedPerspectives.add(perspectiveCharacterId);
-
-      const perspectiveMode =
-        perspective.perspective_mode ?? "independent";
-
-      if (
-        perspectiveMode !== "independent" &&
-        perspectiveMode !== "paired"
-      ) {
-        return jsonError("Invalid perspective mode.", 400);
-      }
-
-      const perspectiveNotes =
-        typeof perspective.notes === "string"
-          ? perspective.notes.slice(0, 30000) || null
-          : null;
-
-      const perspectiveId =
-        typeof perspective.id === "string"
-          ? perspective.id
-          : crypto.randomUUID();
-
-      const existingPerspective = await env.DB.prepare(`
-        SELECT id
-        FROM relationship_perspectives
-        WHERE id = ?
-          AND connection_id = ?
-          AND perspective_character_version_id = ?
-      `).bind(
-        perspectiveId,
-        id,
-        perspectiveCharacterId,
-      ).first<{ id: string }>();
-
-      if (existingPerspective) {
-        statements.push(env.DB.prepare(`
-          UPDATE relationship_perspectives
-          SET perspective_mode = ?,
-              notes = ?,
-              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-          WHERE id = ?
-            AND connection_id = ?
-        `).bind(
-          perspectiveMode,
-          perspectiveNotes,
-          perspectiveId,
-          id,
-        ));
+    const seen = new Set<string>();
+    for (const item of body.perspectives) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return jsonError("Invalid relationship perspective.", 400);
+      const perspective = item as Record<string, unknown>;
+      const perspectiveCharacterId = typeof perspective.perspective_character_version_id === "string" ? perspective.perspective_character_version_id : "";
+      const otherCharacterId = typeof perspective.other_character_version_id === "string" ? perspective.other_character_version_id : "";
+      if (![characterAId, characterBId].includes(perspectiveCharacterId) || otherCharacterId !== (perspectiveCharacterId === characterAId ? characterBId : characterAId)) return jsonError("A perspective must run from one connected character to the other.", 400);
+      if (seen.has(perspectiveCharacterId)) return jsonError("A character can only have one perspective per connection.", 400);
+      seen.add(perspectiveCharacterId);
+      const mode = perspective.perspective_mode ?? "independent";
+      if (mode !== "independent" && mode !== "paired") return jsonError("Invalid perspective mode.", 400);
+      const perspectiveNotes = typeof perspective.notes === "string" ? perspective.notes.slice(0, 20000) || null : null;
+      let perspectiveId = typeof perspective.id === "string" ? perspective.id : "";
+      if (perspectiveId) {
+        const owned = await env.DB.prepare("SELECT id FROM relationship_perspectives WHERE id = ? AND connection_id = ?").bind(perspectiveId, id).first();
+        if (!owned) return jsonError("A perspective does not belong to this relationship.", 400);
+        statements.push(env.DB.prepare(`UPDATE relationship_perspectives SET perspective_mode = ?, notes = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`).bind(mode, perspectiveNotes, perspectiveId));
       } else {
-        const conflictingPerspective = await env.DB.prepare(`
-          SELECT id
-          FROM relationship_perspectives
-          WHERE connection_id = ?
-            AND perspective_character_version_id = ?
-        `).bind(id, perspectiveCharacterId)
-          .first<{ id: string }>();
-
-        if (conflictingPerspective) {
-          return jsonError(
-            "That character already has a perspective for this relationship.",
-            409,
-          );
-        }
-
-        statements.push(env.DB.prepare(`
-          INSERT INTO relationship_perspectives (
-            id,
-            connection_id,
-            perspective_character_version_id,
-            other_character_version_id,
-            perspective_mode,
-            notes
-          )
-          VALUES (?, ?, ?, ?, ?, ?)
-        `).bind(
-          perspectiveId,
-          id,
-          perspectiveCharacterId,
-          otherCharacterId,
-          perspectiveMode,
-          perspectiveNotes,
-        ));
+        perspectiveId = crypto.randomUUID();
+        statements.push(env.DB.prepare(`INSERT INTO relationship_perspectives (id, connection_id, perspective_character_version_id, other_character_version_id, perspective_mode, notes) VALUES (?, ?, ?, ?, ?, ?)`)
+          .bind(perspectiveId, id, perspectiveCharacterId, otherCharacterId, mode, perspectiveNotes));
       }
 
-      if (Array.isArray(perspective.strands)) {
-        for (
-          let strandIndex = 0;
-          strandIndex < perspective.strands.length;
-          strandIndex++
-        ) {
-          const rawStrand = perspective.strands[strandIndex];
-
-          if (
-            rawStrand === null ||
-            typeof rawStrand !== "object" ||
-            Array.isArray(rawStrand)
-          ) {
-            return jsonError("Invalid relationship strand.", 400);
-          }
-
-          const strandBody = rawStrand as Record<string, unknown>;
-
-          const strandId =
-            typeof strandBody.id === "string"
-              ? strandBody.id
-              : crypto.randomUUID();
-
-          const existingStrand = await env.DB.prepare(`
-            SELECT *
-            FROM relationship_strands
-            WHERE id = ?
-              AND perspective_id = ?
-          `).bind(
-            strandId,
-            perspectiveId,
-          ).first<RelationshipStrandRecord>();
-
-          const strand = normaliseStrand(
-            strandBody,
-            strandIndex,
-            existingStrand ?? undefined,
-          );
-
-          if (!strand) {
-            return jsonError(
-              "One of the relationship strands contains invalid information.",
-              400,
-            );
-          }
-
-          const snapshot = strandSnapshot(
-            strandId,
-            perspectiveId,
-            strand,
-          );
-
-          if (existingStrand) {
-            const changeType =
-              existingStrand.status !== strand.status
-                ? strand.status === "ended"
-                  ? "ended"
-                  : "reinstated"
-                : "updated";
-
-            statements.push(env.DB.prepare(`
-              UPDATE relationship_strands
-              SET relationship_type = ?,
-                  custom_label = ?,
-                  color = ?,
-                  intensity = ?,
-                  status = ?,
-                  visibility = ?,
-                  description = ?,
-                  sort_order = ?,
-                  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-              WHERE id = ?
-                AND perspective_id = ?
-            `).bind(
-              strand.relationship_type,
-              strand.custom_label,
-              strand.color,
-              strand.intensity,
-              strand.status,
-              strand.visibility,
-              strand.description,
-              strand.sort_order,
-              strandId,
-              perspectiveId,
-            ));
-
-            statements.push(makeHistoryStatement(
-              env,
-              strandId,
-              changeType,
-              snapshot,
-              email,
-              changeType === "ended"
-                ? "Relationship strand ended."
-                : changeType === "reinstated"
-                  ? "Relationship strand reinstated."
-                  : "Relationship strand updated.",
-            ));
-          } else {
-            statements.push(env.DB.prepare(`
-              INSERT INTO relationship_strands (
-                id,
-                perspective_id,
-                relationship_type,
-                custom_label,
-                color,
-                intensity,
-                status,
-                visibility,
-                description,
-                sort_order
-              )
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            `).bind(
-              strandId,
-              perspectiveId,
-              strand.relationship_type,
-              strand.custom_label,
-              strand.color,
-              strand.intensity,
-              strand.status,
-              strand.visibility,
-              strand.description,
-              strand.sort_order,
-            ));
-
-            statements.push(makeHistoryStatement(
-              env,
-              strandId,
-              "created",
-              snapshot,
-              email,
-              "Relationship strand created.",
-            ));
-          }
+      const strands = Array.isArray(perspective.strands) ? perspective.strands : [];
+      for (const rawStrand of strands) {
+        const strand = normaliseStrand(rawStrand);
+        if (!strand) return jsonError("One of the relationship strands contains invalid values.", 400);
+        const raw = rawStrand as Record<string, unknown>;
+        const strandId = typeof raw.id === "string" ? raw.id : "";
+        if (strandId) {
+          const prior = await env.DB.prepare("SELECT id, status, relationship_type, custom_label, color, intensity, visibility, description, sort_order FROM relationship_strands WHERE id = ? AND perspective_id = ?")
+            .bind(strandId, perspectiveId).first<RelationshipStrandRecord>();
+          if (!prior) return jsonError("A strand does not belong to this perspective.", 400);
+          let changeType: HistoryChangeType = "updated";
+          if (prior.status !== "ended" && strand.status === "ended") changeType = "ended";
+          else if (prior.status === "ended" && strand.status === "active") changeType = "reinstated";
+          statements.push(env.DB.prepare(`UPDATE relationship_strands SET relationship_type = ?, custom_label = ?, color = ?, intensity = ?, status = ?, visibility = ?, description = ?, sort_order = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`)
+            .bind(strand.relationship_type, strand.custom_label, strand.color, strand.intensity, strand.status, strand.visibility, strand.description, strand.sort_order, strandId));
+          statements.push(makeHistoryStatement(env, strandId, changeType, strandSnapshot(strand), email, "Relationship strand updated"));
+        } else {
+          const newStrandId = crypto.randomUUID();
+          statements.push(env.DB.prepare(`INSERT INTO relationship_strands (id, perspective_id, relationship_type, custom_label, color, intensity, status, visibility, description, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+            .bind(newStrandId, perspectiveId, strand.relationship_type, strand.custom_label, strand.color, strand.intensity, strand.status, strand.visibility, strand.description, strand.sort_order));
+          statements.push(makeHistoryStatement(env, newStrandId, "created", strandSnapshot(strand), email, "Relationship strand created"));
         }
       }
     }
   }
 
   await env.DB.batch(statements);
-
-  return Response.json({
-    status: "updated",
-    relationship: await getRelationship(env, id),
-  });
+  return Response.json({ status: "updated", relationship: await getRelationship(env, id) });
 }
 
-async function getRelationshipHistory(
-  env: Env,
-  relationshipId: string,
-): Promise<Response> {
-  const relationship = await getRelationship(env, relationshipId);
-
-  if (!relationship) {
-    return jsonError("Relationship not found.", 404);
-  }
-
+async function getRelationshipHistory(env: Env, id: string): Promise<Response> {
+  if (!await getRelationship(env, id)) return jsonError("Relationship not found.", 404);
   const result = await env.DB.prepare(`
-    SELECT
-      rh.*,
-      rs.perspective_id,
-      rp.perspective_character_version_id,
-      rp.other_character_version_id
-    FROM relationship_history rh
-    INNER JOIN relationship_strands rs
-      ON rs.id = rh.strand_id
-    INNER JOIN relationship_perspectives rp
-      ON rp.id = rs.perspective_id
+    SELECT rh.* FROM relationship_history rh
+    INNER JOIN relationship_strands rs ON rs.id = rh.strand_id
+    INNER JOIN relationship_perspectives rp ON rp.id = rs.perspective_id
     WHERE rp.connection_id = ?
-    ORDER BY
-      CASE WHEN rh.effective_date IS NULL THEN 1 ELSE 0 END,
-      rh.effective_date ASC,
-      rh.created_at ASC
-  `).bind(relationshipId).all<RelationshipHistoryRecord & {
-    perspective_id: string;
-    perspective_character_version_id: string;
-    other_character_version_id: string;
-  }>();
-
+    ORDER BY rh.created_at DESC
+  `).bind(id).all<RelationshipHistoryRecord>();
   return Response.json({
     status: "online",
-    relationship_id: relationshipId,
     history: result.results.map((item) => ({
       ...item,
-      snapshot: (() => {
-        try {
-          return JSON.parse(item.snapshot_json);
-        } catch {
-          return null;
-        }
-      })(),
+      snapshot: JSON.parse(item.snapshot_json) as Record<string, unknown>,
     })),
     total: result.results.length,
   });
 }
 
-async function deleteRelationship(
-  env: Env,
-  id: string,
-): Promise<Response> {
+async function deleteRelationship(env: Env, id: string): Promise<Response> {
   const existing = await getRelationship(env, id);
-
-  if (!existing) {
-    return jsonError("Relationship not found.", 404);
-  }
-
-  const result = await env.DB.prepare(`
-    DELETE FROM relationship_connections
-    WHERE id = ?
-  `).bind(id).run();
-
-  if (result.meta.changes !== 1) {
-    return jsonError("The relationship could not be deleted.", 409);
-  }
-
+  if (!existing) return jsonError("Relationship not found.", 404);
+  const result = await env.DB.prepare("DELETE FROM relationship_connections WHERE id = ?").bind(id).run();
+  if (result.meta.changes !== 1) return jsonError("The relationship could not be deleted.", 409);
   return Response.json({
     status: "deleted",
-    deleted: {
-      id: existing.id,
-      character_a_name: existing.character_a_name,
-      character_b_name: existing.character_b_name,
-    },
-    message: "The relationship and its associated history were deleted. Neither character was affected.",
+    deleted: { id: existing.id, character_a_name: existing.character_a_name, character_b_name: existing.character_b_name },
+    message: "The relationship, its perspectives, strands and associated history were deleted. Neither character was affected.",
   });
 }
 
@@ -2926,63 +2177,52 @@ export default {
 
     /* INDIVIDUAL RELATIONSHIP */
 
-const relationshipMatch = path.match(
-  /^\/admin\/api\/relationships\/([^/]+)(?:\/(history))?$/,
-);
+    const relationshipMatch = path.match(
+      /^\/admin\/api\/relationships\/([^/]+)(?:\/(history))?$/,
+    );
 
-if (relationshipMatch) {
-  let id: string;
+    if (relationshipMatch) {
+      let id: string;
 
-  try {
-    id = decodeURIComponent(relationshipMatch[1]);
-  } catch {
-    return jsonError("Invalid relationship ID.", 400);
-  }
+      try {
+        id = decodeURIComponent(relationshipMatch[1]);
+      } catch {
+        return jsonError("Invalid relationship ID.", 400);
+      }
 
-  const action = relationshipMatch[2];
+      const relationshipAction = relationshipMatch[2];
 
-  try {
-    if (action === "history") {
-      if (request.method !== "GET") {
+      try {
+        if (relationshipAction === "history") {
+          if (request.method !== "GET") return jsonError("Method not allowed.", 405);
+          return await getRelationshipHistory(env, id);
+        }
+
+        if (request.method === "GET") {
+          const relationship = await getRelationship(env, id);
+          if (!relationship) return jsonError("Relationship not found.", 404);
+
+          return Response.json({
+            status: "online",
+            relationship,
+          });
+        }
+
+        if (request.method === "PATCH") {
+          return await updateRelationship(request, env, id, adminEmail);
+        }
+
+        if (request.method === "DELETE") {
+          return await deleteRelationship(env, id);
+        }
+
         return jsonError("Method not allowed.", 405);
+      } catch (error) {
+        return jsonError("Could not process the relationship request.", 500, {
+          debug: error instanceof Error ? error.message : String(error),
+        });
       }
-
-      return await getRelationshipHistory(env, id);
     }
-
-    if (request.method === "GET") {
-      const relationship = await getRelationship(env, id);
-
-      if (!relationship) {
-        return jsonError("Relationship not found.", 404);
-      }
-
-      return Response.json({
-        status: "online",
-        relationship,
-      });
-    }
-
-    if (request.method === "PATCH") {
-      return await updateRelationship(
-        request,
-        env,
-        id,
-        adminEmail,
-      );
-    }
-
-    if (request.method === "DELETE") {
-      return await deleteRelationship(env, id);
-    }
-
-    return jsonError("Method not allowed.", 405);
-  } catch (error) {
-    return jsonError("Could not process the relationship request.", 500, {
-      debug: error instanceof Error ? error.message : String(error),
-    });
-  }
-}
 
     /* PUBLIC HEALTH CHECKS */
 
