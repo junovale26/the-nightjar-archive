@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import "./admin.css";
 import "./universes.css";
 import CharactersWorkspace from "./CharactersWorkspace";
+import RelationshipsWorkspace from "./RelationshipsWorkspace";
 
 const navigation = [
   { id: "overview", label: "Overview", icon: "⌂" },
