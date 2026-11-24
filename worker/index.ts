@@ -46,6 +46,48 @@ interface UniverseRecord {
   settings_json: string;
 }
 
+interface CharacterRecord {
+  id: string;
+  record_type: string;
+  title: string;
+  slug: string | null;
+  status: string;
+  visibility: string;
+  summary: string | null;
+  created_at: string;
+  updated_at: string;
+  published_at: string | null;
+  archived_at: string | null;
+  canonical_name: string;
+  aliases_json: string;
+  identity_notes: string | null;
+  version_count?: number;
+}
+
+interface CharacterVersionRecord {
+  id: string;
+  record_type: string;
+  title: string;
+  slug: string | null;
+  status: string;
+  visibility: string;
+  created_at: string;
+  updated_at: string;
+  published_at: string | null;
+  archived_at: string | null;
+  version_name: string | null;
+  summary: string | null;
+  biography: string | null;
+  appearance_json: string;
+  dossier_settings_json: string;
+  continuity_notes: string | null;
+  is_primary: number;
+  character_id: string;
+  universe_id: string;
+  universe_title: string;
+  universe_slug: string | null;
+}
+
 interface DependencyCheck {
   label: string;
   sql: string;
@@ -67,15 +109,7 @@ const VISIBILITIES = [
   "public",
 ] as const;
 
-/*
- * Explicit dependency checks.
- * These checks avoid sqlite_master and PRAGMA access.
- *
- * Deletion is permitted only when every checked
- * relationship is empty.
- */
 const UNIVERSE_DEPENDENCIES: DependencyCheck[] = [
-  // Direct universe relationships
   {
     label: "Character versions",
     sql: "SELECT COUNT(*) AS total FROM character_versions WHERE universe_id = ?",
@@ -112,8 +146,6 @@ const UNIVERSE_DEPENDENCIES: DependencyCheck[] = [
     label: "Content warning definitions",
     sql: "SELECT COUNT(*) AS total FROM content_warning_definitions WHERE universe_id = ?",
   },
-
-  // Archive-record relationships
   {
     label: "Archive references",
     sql: "SELECT COUNT(*) AS total FROM archive_references WHERE source_record_id = ? OR target_record_id = ?",
@@ -190,8 +222,6 @@ const UNIVERSE_DEPENDENCIES: DependencyCheck[] = [
     label: "Integrity issue references",
     sql: "SELECT COUNT(*) AS total FROM integrity_issues WHERE record_id = ? OR related_record_id = ?",
   },
-
-  // Additional archive-record relationships
   {
     label: "Character records",
     sql: "SELECT COUNT(*) AS total FROM characters WHERE record_id = ?",
@@ -268,8 +298,6 @@ const UNIVERSE_DEPENDENCIES: DependencyCheck[] = [
     label: "Worldbuilding aliases",
     sql: "SELECT COUNT(*) AS total FROM worldbuilding_entry_aliases WHERE entry_record_id = ?",
   },
-
-  // Subtype record references
   {
     label: "Character version records",
     sql: "SELECT COUNT(*) AS total FROM character_versions WHERE record_id = ?",
@@ -450,7 +478,7 @@ function slugify(value: string): string {
     .trim()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 100) || "universe";
+    .slice(0, 100) || "record";
 }
 
 async function uniqueSlug(
@@ -479,6 +507,77 @@ async function uniqueSlug(
 
   return `${base}-${crypto.randomUUID().slice(0, 8)}`;
 }
+
+function isValidStatus(value: unknown): value is typeof STATUSES[number] {
+  return typeof value === "string" &&
+    STATUSES.includes(value as typeof STATUSES[number]);
+}
+
+function isValidVisibility(
+  value: unknown,
+): value is typeof VISIBILITIES[number] {
+  return typeof value === "string" &&
+    VISIBILITIES.includes(value as typeof VISIBILITIES[number]);
+}
+
+function validatePublication(
+  status: string,
+  visibility: string,
+): string | null {
+  if (status === "published" && visibility === "private") {
+    return "Published records must be public or unlisted.";
+  }
+
+  if (visibility === "public" && status !== "published") {
+    return "A public record must have published status.";
+  }
+
+  return null;
+}
+
+function parseJsonObject(
+  value: unknown,
+  fallback: Record<string, unknown> = {},
+): Record<string, unknown> | null {
+  if (value === undefined) return fallback;
+
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    Array.isArray(value)
+  ) {
+    return null;
+  }
+
+  return value as Record<string, unknown>;
+}
+
+function parseAliases(
+  value: unknown,
+  fallback: string[] = [],
+): string[] | null {
+  if (value === undefined) return fallback;
+
+  if (!Array.isArray(value)) return null;
+
+  const aliases: string[] = [];
+
+  for (const item of value) {
+    if (typeof item !== "string") return null;
+
+    const alias = item.trim();
+
+    if (alias && !aliases.includes(alias)) {
+      aliases.push(alias.slice(0, 160));
+    }
+  }
+
+  return aliases.slice(0, 100);
+}
+
+/* =====================================================
+   UNIVERSES
+===================================================== */
 
 async function getUniverse(
   env: Env,
@@ -520,10 +619,7 @@ async function listUniverses(
   const status = url.searchParams.get("status");
   const search = url.searchParams.get("q")?.trim();
 
-  if (
-    status &&
-    !STATUSES.includes(status as typeof STATUSES[number])
-  ) {
+  if (status && !isValidStatus(status)) {
     return jsonError("Invalid status filter.", 400);
   }
 
@@ -559,7 +655,7 @@ async function listUniverses(
   }
 
   if (search) {
-    sql += " AND (ar.title LIKE ? OR ar.description LIKE ?)";
+    sql += " AND (ar.title LIKE ? OR u.description LIKE ?)";
     params.push(`%${search}%`, `%${search}%`);
   }
 
@@ -611,30 +707,21 @@ async function createUniverse(
   const status = body.status ?? "draft";
   const visibility = body.visibility ?? "private";
 
-  if (!STATUSES.includes(status as typeof STATUSES[number])) {
+  if (!isValidStatus(status)) {
     return jsonError("Invalid publication status.", 400);
   }
 
-  if (
-    !VISIBILITIES.includes(
-      visibility as typeof VISIBILITIES[number],
-    )
-  ) {
+  if (!isValidVisibility(visibility)) {
     return jsonError("Invalid visibility setting.", 400);
   }
 
-  if (status === "published" && visibility === "private") {
-    return jsonError(
-      "Published universes must be public or unlisted.",
-      400,
-    );
-  }
+  const publicationError = validatePublication(
+    status,
+    visibility,
+  );
 
-  if (visibility === "public" && status !== "published") {
-    return jsonError(
-      "A public universe must have published status.",
-      400,
-    );
+  if (publicationError) {
+    return jsonError(publicationError, 400);
   }
 
   const category =
@@ -663,12 +750,11 @@ async function createUniverse(
       ? Math.min(body.sort_order as number, 1000000)
       : 0;
 
-  const settings =
-    body.settings !== null &&
-    typeof body.settings === "object" &&
-    !Array.isArray(body.settings)
-      ? body.settings
-      : {};
+  const settings = parseJsonObject(body.settings);
+
+  if (!settings) {
+    return jsonError("Settings must be a JSON object.", 400);
+  }
 
   const settingsJson = JSON.stringify(settings);
 
@@ -762,30 +848,21 @@ async function updateUniverse(
   const status = body.status ?? existing.status;
   const visibility = body.visibility ?? existing.visibility;
 
-  if (!STATUSES.includes(status as typeof STATUSES[number])) {
+  if (!isValidStatus(status)) {
     return jsonError("Invalid publication status.", 400);
   }
 
-  if (
-    !VISIBILITIES.includes(
-      visibility as typeof VISIBILITIES[number],
-    )
-  ) {
+  if (!isValidVisibility(visibility)) {
     return jsonError("Invalid visibility setting.", 400);
   }
 
-  if (status === "published" && visibility === "private") {
-    return jsonError(
-      "Published universes must be public or unlisted.",
-      400,
-    );
-  }
+  const publicationError = validatePublication(
+    status,
+    visibility,
+  );
 
-  if (visibility === "public" && status !== "published") {
-    return jsonError(
-      "A public universe must have published status.",
-      400,
-    );
+  if (publicationError) {
+    return jsonError(publicationError, 400);
   }
 
   const finalVisibility =
@@ -834,15 +911,13 @@ async function updateUniverse(
   let settingsJson = existing.settings_json;
 
   if (body.settings !== undefined) {
-    if (
-      body.settings === null ||
-      typeof body.settings !== "object" ||
-      Array.isArray(body.settings)
-    ) {
+    const settings = parseJsonObject(body.settings);
+
+    if (!settings) {
       return jsonError("Settings must be a JSON object.", 400);
     }
 
-    settingsJson = JSON.stringify(body.settings);
+    settingsJson = JSON.stringify(settings);
 
     if (settingsJson.length > 20000) {
       return jsonError("Universe settings are too large.", 400);
@@ -1006,12 +1081,6 @@ async function checkUniverseDeletion(
   }
 }
 
-/*
- * Delete only an empty universe.
- *
- * The database performs its configured foreign-key actions.
- * Media files in R2 are never deleted by this function.
- */
 async function deleteUniverse(
   env: Env,
   id: string,
@@ -1023,7 +1092,6 @@ async function deleteUniverse(
   }
 
   try {
-    // Recheck immediately before deletion.
     const dependencies = await getUniverseDependencies(env, id);
 
     if (dependencies.length > 0) {
@@ -1037,8 +1105,6 @@ async function deleteUniverse(
       );
     }
 
-    // Delete the main record. Its configured database
-    // foreign-key actions handle the associated universe row.
     const result = await env.DB.prepare(`
       DELETE FROM archive_records
       WHERE id = ?
@@ -1084,6 +1150,974 @@ async function deleteUniverse(
   }
 }
 
+/* =====================================================
+   CHARACTERS
+===================================================== */
+
+async function getCharacter(
+  env: Env,
+  id: string,
+): Promise<CharacterRecord | null> {
+  return env.DB.prepare(`
+    SELECT
+      ar.id,
+      ar.record_type,
+      ar.title,
+      ar.slug,
+      ar.status,
+      ar.visibility,
+      ar.summary,
+      ar.created_at,
+      ar.updated_at,
+      ar.published_at,
+      ar.archived_at,
+      c.canonical_name,
+      c.aliases_json,
+      c.identity_notes,
+      (
+        SELECT COUNT(*)
+        FROM character_versions cv
+        WHERE cv.character_id = c.record_id
+      ) AS version_count
+    FROM archive_records ar
+    INNER JOIN characters c
+      ON c.record_id = ar.id
+    WHERE ar.id = ?
+      AND ar.record_type = 'character'
+  `)
+    .bind(id)
+    .first<CharacterRecord>();
+}
+
+async function getCharacterVersions(
+  env: Env,
+  characterId: string,
+): Promise<CharacterVersionRecord[]> {
+  const result = await env.DB.prepare(`
+    SELECT
+      ar.id,
+      ar.record_type,
+      ar.title,
+      ar.slug,
+      ar.status,
+      ar.visibility,
+      ar.created_at,
+      ar.updated_at,
+      ar.published_at,
+      ar.archived_at,
+      cv.version_name,
+      cv.summary,
+      cv.biography,
+      cv.appearance_json,
+      cv.dossier_settings_json,
+      cv.continuity_notes,
+      cv.is_primary,
+      cv.character_id,
+      cv.universe_id,
+      uar.title AS universe_title,
+      uar.slug AS universe_slug
+    FROM character_versions cv
+    INNER JOIN archive_records ar
+      ON ar.id = cv.record_id
+    INNER JOIN archive_records uar
+      ON uar.id = cv.universe_id
+    WHERE cv.character_id = ?
+      AND ar.record_type = 'character_version'
+    ORDER BY cv.is_primary DESC, uar.title COLLATE NOCASE ASC
+  `)
+    .bind(characterId)
+    .all<CharacterVersionRecord>();
+
+  return result.results;
+}
+
+async function getCharacterVersion(
+  env: Env,
+  characterId: string,
+  versionId: string,
+): Promise<CharacterVersionRecord | null> {
+  return env.DB.prepare(`
+    SELECT
+      ar.id,
+      ar.record_type,
+      ar.title,
+      ar.slug,
+      ar.status,
+      ar.visibility,
+      ar.created_at,
+      ar.updated_at,
+      ar.published_at,
+      ar.archived_at,
+      cv.version_name,
+      cv.summary,
+      cv.biography,
+      cv.appearance_json,
+      cv.dossier_settings_json,
+      cv.continuity_notes,
+      cv.is_primary,
+      cv.character_id,
+      cv.universe_id,
+      uar.title AS universe_title,
+      uar.slug AS universe_slug
+    FROM character_versions cv
+    INNER JOIN archive_records ar
+      ON ar.id = cv.record_id
+    INNER JOIN archive_records uar
+      ON uar.id = cv.universe_id
+    WHERE cv.character_id = ?
+      AND cv.record_id = ?
+      AND ar.record_type = 'character_version'
+  `)
+    .bind(characterId, versionId)
+    .first<CharacterVersionRecord>();
+}
+
+async function listCharacters(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const url = new URL(request.url);
+  const status = url.searchParams.get("status");
+  const search = url.searchParams.get("q")?.trim();
+  const universeId = url.searchParams.get("universe_id");
+
+  if (status && !isValidStatus(status)) {
+    return jsonError("Invalid status filter.", 400);
+  }
+
+  let sql = `
+    SELECT
+      ar.id,
+      ar.record_type,
+      ar.title,
+      ar.slug,
+      ar.status,
+      ar.visibility,
+      ar.summary,
+      ar.created_at,
+      ar.updated_at,
+      ar.published_at,
+      ar.archived_at,
+      c.canonical_name,
+      c.aliases_json,
+      c.identity_notes,
+      COUNT(DISTINCT cv.record_id) AS version_count
+    FROM archive_records ar
+    INNER JOIN characters c
+      ON c.record_id = ar.id
+    LEFT JOIN character_versions cv
+      ON cv.character_id = c.record_id
+    WHERE ar.record_type = 'character'
+  `;
+
+  const params: string[] = [];
+
+  if (status) {
+    sql += " AND ar.status = ?";
+    params.push(status);
+  }
+
+  if (search) {
+    sql += `
+      AND (
+        c.canonical_name LIKE ?
+        OR ar.title LIKE ?
+        OR c.aliases_json LIKE ?
+      )
+    `;
+    params.push(
+      `%${search}%`,
+      `%${search}%`,
+      `%${search}%`,
+    );
+  }
+
+  if (universeId) {
+    sql += `
+      AND EXISTS (
+        SELECT 1
+        FROM character_versions filter_cv
+        WHERE filter_cv.character_id = c.record_id
+          AND filter_cv.universe_id = ?
+      )
+    `;
+    params.push(universeId);
+  }
+
+  sql += `
+    GROUP BY
+      ar.id,
+      ar.record_type,
+      ar.title,
+      ar.slug,
+      ar.status,
+      ar.visibility,
+      ar.summary,
+      ar.created_at,
+      ar.updated_at,
+      ar.published_at,
+      ar.archived_at,
+      c.canonical_name,
+      c.aliases_json,
+      c.identity_notes
+    ORDER BY c.canonical_name COLLATE NOCASE ASC
+  `;
+
+  const result = await env.DB.prepare(sql)
+    .bind(...params)
+    .all<CharacterRecord>();
+
+  return Response.json({
+    status: "online",
+    characters: result.results,
+    total: result.results.length,
+  });
+}
+
+async function createCharacter(
+  request: Request,
+  env: Env,
+  email: string | null,
+): Promise<Response> {
+  let body: Record<string, unknown>;
+
+  try {
+    body = await request.json() as Record<string, unknown>;
+  } catch {
+    return jsonError("Invalid JSON request body.", 400);
+  }
+
+  const canonicalName =
+    typeof body.canonical_name === "string"
+      ? body.canonical_name.trim()
+      : "";
+
+  if (!canonicalName || canonicalName.length > 160) {
+    return jsonError(
+      "A character name between 1 and 160 characters is required.",
+      400,
+    );
+  }
+
+  const aliases = parseAliases(body.aliases);
+
+  if (!aliases) {
+    return jsonError(
+      "Aliases must be a list of text values.",
+      400,
+    );
+  }
+
+  const identityNotes =
+    typeof body.identity_notes === "string"
+      ? body.identity_notes.trim().slice(0, 20000) || null
+      : null;
+
+  const summary =
+    typeof body.summary === "string"
+      ? body.summary.trim().slice(0, 1000) || null
+      : null;
+
+  const status = body.status ?? "draft";
+  const visibility = body.visibility ?? "private";
+
+  if (!isValidStatus(status)) {
+    return jsonError("Invalid publication status.", 400);
+  }
+
+  if (!isValidVisibility(visibility)) {
+    return jsonError("Invalid visibility setting.", 400);
+  }
+
+  const publicationError = validatePublication(
+    status,
+    visibility,
+  );
+
+  if (publicationError) {
+    return jsonError(publicationError, 400);
+  }
+
+  const id = crypto.randomUUID();
+  const slug = await uniqueSlug(
+    env,
+    typeof body.slug === "string" && body.slug.trim()
+      ? body.slug
+      : canonicalName,
+  );
+
+  await env.DB.batch([
+    env.DB.prepare(`
+      INSERT INTO archive_records (
+        id, record_type, title, slug, status, visibility,
+        summary, published_at, archived_at, created_by, updated_by
+      )
+      VALUES (
+        ?, 'character', ?, ?, ?, ?, ?,
+        CASE WHEN ? = 'published'
+          THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+          ELSE NULL END,
+        CASE WHEN ? = 'archived'
+          THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+          ELSE NULL END,
+        ?, ?
+      )
+    `).bind(
+      id,
+      canonicalName,
+      slug,
+      status,
+      status === "archived" ? "private" : visibility,
+      summary,
+      status,
+      status,
+      email,
+      email,
+    ),
+
+    env.DB.prepare(`
+      INSERT INTO characters (
+        record_id,
+        canonical_name,
+        aliases_json,
+        identity_notes
+      )
+      VALUES (?, ?, ?, ?)
+    `).bind(
+      id,
+      canonicalName,
+      JSON.stringify(aliases),
+      identityNotes,
+    ),
+  ]);
+
+  return Response.json(
+    {
+      status: "created",
+      character: await getCharacter(env, id),
+      versions: [],
+    },
+    { status: 201 },
+  );
+}
+
+async function updateCharacter(
+  request: Request,
+  env: Env,
+  id: string,
+  email: string | null,
+): Promise<Response> {
+  const existing = await getCharacter(env, id);
+
+  if (!existing) {
+    return jsonError("Character not found.", 404);
+  }
+
+  let body: Record<string, unknown>;
+
+  try {
+    body = await request.json() as Record<string, unknown>;
+  } catch {
+    return jsonError("Invalid JSON request body.", 400);
+  }
+
+  const canonicalName =
+    body.canonical_name === undefined
+      ? existing.canonical_name
+      : typeof body.canonical_name === "string"
+        ? body.canonical_name.trim()
+        : "";
+
+  if (!canonicalName || canonicalName.length > 160) {
+    return jsonError("Invalid character name.", 400);
+  }
+
+  const aliases = parseAliases(
+    body.aliases,
+    JSON.parse(existing.aliases_json) as string[],
+  );
+
+  if (!aliases) {
+    return jsonError(
+      "Aliases must be a list of text values.",
+      400,
+    );
+  }
+
+  const identityNotes =
+    body.identity_notes === undefined
+      ? existing.identity_notes
+      : typeof body.identity_notes === "string"
+        ? body.identity_notes.trim().slice(0, 20000) || null
+        : null;
+
+  const summary =
+    body.summary === undefined
+      ? existing.summary
+      : typeof body.summary === "string"
+        ? body.summary.trim().slice(0, 1000) || null
+        : null;
+
+  const slugInput =
+    body.slug === undefined
+      ? existing.slug ?? slugify(canonicalName)
+      : typeof body.slug === "string" && body.slug.trim()
+        ? body.slug
+        : canonicalName;
+
+  const slug = await uniqueSlug(env, slugInput, id);
+  const status = body.status ?? existing.status;
+  const visibility = body.visibility ?? existing.visibility;
+
+  if (!isValidStatus(status)) {
+    return jsonError("Invalid publication status.", 400);
+  }
+
+  if (!isValidVisibility(visibility)) {
+    return jsonError("Invalid visibility setting.", 400);
+  }
+
+  const publicationError = validatePublication(
+    status,
+    visibility,
+  );
+
+  if (publicationError) {
+    return jsonError(publicationError, 400);
+  }
+
+  const finalVisibility =
+    status === "archived" ? "private" : visibility;
+
+  await env.DB.batch([
+    env.DB.prepare(`
+      UPDATE archive_records
+      SET
+        title = ?,
+        slug = ?,
+        status = ?,
+        visibility = ?,
+        summary = ?,
+        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+        published_at = CASE
+          WHEN ? = 'published' AND status <> 'published'
+            THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+          ELSE published_at
+        END,
+        archived_at = CASE
+          WHEN ? = 'archived'
+            THEN COALESCE(
+              archived_at,
+              strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+            )
+          ELSE NULL
+        END,
+        updated_by = ?
+      WHERE id = ? AND record_type = 'character'
+    `).bind(
+      canonicalName,
+      slug,
+      status,
+      finalVisibility,
+      summary,
+      status,
+      status,
+      email,
+      id,
+    ),
+
+    env.DB.prepare(`
+      UPDATE characters
+      SET
+        canonical_name = ?,
+        aliases_json = ?,
+        identity_notes = ?
+      WHERE record_id = ?
+    `).bind(
+      canonicalName,
+      JSON.stringify(aliases),
+      identityNotes,
+      id,
+    ),
+  ]);
+
+  return Response.json({
+    status: "updated",
+    character: await getCharacter(env, id),
+  });
+}
+
+async function createCharacterVersion(
+  request: Request,
+  env: Env,
+  characterId: string,
+  email: string | null,
+): Promise<Response> {
+  const character = await getCharacter(env, characterId);
+
+  if (!character) {
+    return jsonError("Character not found.", 404);
+  }
+
+  let body: Record<string, unknown>;
+
+  try {
+    body = await request.json() as Record<string, unknown>;
+  } catch {
+    return jsonError("Invalid JSON request body.", 400);
+  }
+
+  const universeId =
+    typeof body.universe_id === "string"
+      ? body.universe_id.trim()
+      : "";
+
+  if (!universeId) {
+    return jsonError(
+      "A universe must be selected for this character version.",
+      400,
+    );
+  }
+
+  const universe = await getUniverse(env, universeId);
+
+  if (!universe) {
+    return jsonError("Universe not found.", 404);
+  }
+
+  const existingVersion = await env.DB.prepare(`
+    SELECT record_id
+    FROM character_versions
+    WHERE character_id = ?
+      AND universe_id = ?
+  `)
+    .bind(characterId, universeId)
+    .first<{ record_id: string }>();
+
+  if (existingVersion) {
+    return jsonError(
+      "This character already has a version in that universe.",
+      409,
+      { existing_version_id: existingVersion.record_id },
+    );
+  }
+
+  const versionName =
+    typeof body.version_name === "string"
+      ? body.version_name.trim().slice(0, 160) || null
+      : null;
+
+  const summary =
+    typeof body.summary === "string"
+      ? body.summary.trim().slice(0, 1000) || null
+      : null;
+
+  const biography =
+    typeof body.biography === "string"
+      ? body.biography.slice(0, 100000) || null
+      : null;
+
+  const continuityNotes =
+    typeof body.continuity_notes === "string"
+      ? body.continuity_notes.slice(0, 30000) || null
+      : null;
+
+  const appearance = parseJsonObject(body.appearance);
+
+  if (!appearance) {
+    return jsonError(
+      "Appearance must be a JSON object.",
+      400,
+    );
+  }
+
+  const dossierSettings = parseJsonObject(
+    body.dossier_settings,
+  );
+
+  if (!dossierSettings) {
+    return jsonError(
+      "Dossier settings must be a JSON object.",
+      400,
+    );
+  }
+
+  const appearanceJson = JSON.stringify(appearance);
+  const dossierSettingsJson = JSON.stringify(dossierSettings);
+
+  if (appearanceJson.length > 50000) {
+    return jsonError("Appearance data is too large.", 400);
+  }
+
+  if (dossierSettingsJson.length > 30000) {
+    return jsonError("Dossier settings are too large.", 400);
+  }
+
+  const status = body.status ?? "draft";
+  const visibility = body.visibility ?? "private";
+
+  if (!isValidStatus(status)) {
+    return jsonError("Invalid publication status.", 400);
+  }
+
+  if (!isValidVisibility(visibility)) {
+    return jsonError("Invalid visibility setting.", 400);
+  }
+
+  const publicationError = validatePublication(
+    status,
+    visibility,
+  );
+
+  if (publicationError) {
+    return jsonError(publicationError, 400);
+  }
+
+  const isPrimary = body.is_primary === true ? 1 : 0;
+  const id = crypto.randomUUID();
+
+  const title = versionName
+    ? `${character.canonical_name} — ${versionName}`
+    : `${character.canonical_name} — ${universe.title}`;
+
+  const slug = await uniqueSlug(
+    env,
+    `${character.canonical_name}-${versionName ?? universe.title}`,
+  );
+
+  const statements = [
+    env.DB.prepare(`
+      INSERT INTO archive_records (
+        id, record_type, title, slug, status, visibility,
+        summary, published_at, archived_at, created_by, updated_by
+      )
+      VALUES (
+        ?, 'character_version', ?, ?, ?, ?, ?,
+        CASE WHEN ? = 'published'
+          THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+          ELSE NULL END,
+        CASE WHEN ? = 'archived'
+          THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+          ELSE NULL END,
+        ?, ?
+      )
+    `).bind(
+      id,
+      title,
+      slug,
+      status,
+      status === "archived" ? "private" : visibility,
+      summary,
+      status,
+      status,
+      email,
+      email,
+    ),
+
+    env.DB.prepare(`
+      INSERT INTO character_versions (
+        record_id,
+        character_id,
+        universe_id,
+        version_name,
+        summary,
+        biography,
+        appearance_json,
+        dossier_settings_json,
+        continuity_notes,
+        is_primary
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).bind(
+      id,
+      characterId,
+      universeId,
+      versionName,
+      summary,
+      biography,
+      appearanceJson,
+      dossierSettingsJson,
+      continuityNotes,
+      isPrimary,
+    ),
+  ];
+
+  if (isPrimary) {
+    statements.unshift(
+      env.DB.prepare(`
+        UPDATE character_versions
+        SET is_primary = 0
+        WHERE character_id = ?
+      `).bind(characterId),
+    );
+  }
+
+  try {
+    await env.DB.batch(statements);
+  } catch (error) {
+    const message = error instanceof Error
+      ? error.message
+      : String(error);
+
+    if (
+      message.toLowerCase().includes("unique") ||
+      message.toLowerCase().includes("constraint")
+    ) {
+      return jsonError(
+        "This character already has a version in that universe.",
+        409,
+      );
+    }
+
+    throw error;
+  }
+
+  return Response.json(
+    {
+      status: "created",
+      version: await getCharacterVersion(
+        env,
+        characterId,
+        id,
+      ),
+    },
+    { status: 201 },
+  );
+}
+
+async function updateCharacterVersion(
+  request: Request,
+  env: Env,
+  characterId: string,
+  versionId: string,
+  email: string | null,
+): Promise<Response> {
+  const existing = await getCharacterVersion(
+    env,
+    characterId,
+    versionId,
+  );
+
+  if (!existing) {
+    return jsonError("Character version not found.", 404);
+  }
+
+  let body: Record<string, unknown>;
+
+  try {
+    body = await request.json() as Record<string, unknown>;
+  } catch {
+    return jsonError("Invalid JSON request body.", 400);
+  }
+
+  const character = await getCharacter(env, characterId);
+
+  if (!character) {
+    return jsonError("Character not found.", 404);
+  }
+
+  const versionName =
+    body.version_name === undefined
+      ? existing.version_name
+      : typeof body.version_name === "string"
+        ? body.version_name.trim().slice(0, 160) || null
+        : null;
+
+  const summary =
+    body.summary === undefined
+      ? existing.summary
+      : typeof body.summary === "string"
+        ? body.summary.trim().slice(0, 1000) || null
+        : null;
+
+  const biography =
+    body.biography === undefined
+      ? existing.biography
+      : typeof body.biography === "string"
+        ? body.biography.slice(0, 100000) || null
+        : null;
+
+  const continuityNotes =
+    body.continuity_notes === undefined
+      ? existing.continuity_notes
+      : typeof body.continuity_notes === "string"
+        ? body.continuity_notes.slice(0, 30000) || null
+        : null;
+
+  let appearanceJson = existing.appearance_json;
+
+  if (body.appearance !== undefined) {
+    const appearance = parseJsonObject(body.appearance);
+
+    if (!appearance) {
+      return jsonError(
+        "Appearance must be a JSON object.",
+        400,
+      );
+    }
+
+    appearanceJson = JSON.stringify(appearance);
+
+    if (appearanceJson.length > 50000) {
+      return jsonError("Appearance data is too large.", 400);
+    }
+  }
+
+  let dossierSettingsJson = existing.dossier_settings_json;
+
+  if (body.dossier_settings !== undefined) {
+    const settings = parseJsonObject(body.dossier_settings);
+
+    if (!settings) {
+      return jsonError(
+        "Dossier settings must be a JSON object.",
+        400,
+      );
+    }
+
+    dossierSettingsJson = JSON.stringify(settings);
+
+    if (dossierSettingsJson.length > 30000) {
+      return jsonError("Dossier settings are too large.", 400);
+    }
+  }
+
+  const status = body.status ?? existing.status;
+  const visibility = body.visibility ?? existing.visibility;
+
+  if (!isValidStatus(status)) {
+    return jsonError("Invalid publication status.", 400);
+  }
+
+  if (!isValidVisibility(visibility)) {
+    return jsonError("Invalid visibility setting.", 400);
+  }
+
+  const publicationError = validatePublication(
+    status,
+    visibility,
+  );
+
+  if (publicationError) {
+    return jsonError(publicationError, 400);
+  }
+
+  const finalVisibility =
+    status === "archived" ? "private" : visibility;
+
+  const isPrimary =
+    body.is_primary === undefined
+      ? existing.is_primary
+      : body.is_primary === true
+        ? 1
+        : body.is_primary === false
+          ? 0
+          : null;
+
+  if (isPrimary === null) {
+    return jsonError("Invalid primary version setting.", 400);
+  }
+
+  const title = versionName
+    ? `${character.canonical_name} — ${versionName}`
+    : `${character.canonical_name} — ${existing.universe_title}`;
+
+  const slug = await uniqueSlug(
+    env,
+    `${character.canonical_name}-${versionName ?? existing.universe_title}`,
+    versionId,
+  );
+
+  const statements = [
+    env.DB.prepare(`
+      UPDATE archive_records
+      SET
+        title = ?,
+        slug = ?,
+        status = ?,
+        visibility = ?,
+        summary = ?,
+        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+        published_at = CASE
+          WHEN ? = 'published' AND status <> 'published'
+            THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+          ELSE published_at
+        END,
+        archived_at = CASE
+          WHEN ? = 'archived'
+            THEN COALESCE(
+              archived_at,
+              strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+            )
+          ELSE NULL
+        END,
+        updated_by = ?
+      WHERE id = ?
+        AND record_type = 'character_version'
+    `).bind(
+      title,
+      slug,
+      status,
+      finalVisibility,
+      summary,
+      status,
+      status,
+      email,
+      versionId,
+    ),
+
+    env.DB.prepare(`
+      UPDATE character_versions
+      SET
+        version_name = ?,
+        summary = ?,
+        biography = ?,
+        appearance_json = ?,
+        dossier_settings_json = ?,
+        continuity_notes = ?,
+        is_primary = ?
+      WHERE record_id = ?
+        AND character_id = ?
+    `).bind(
+      versionName,
+      summary,
+      biography,
+      appearanceJson,
+      dossierSettingsJson,
+      continuityNotes,
+      isPrimary,
+      versionId,
+      characterId,
+    ),
+  ];
+
+  if (isPrimary) {
+    statements.unshift(
+      env.DB.prepare(`
+        UPDATE character_versions
+        SET is_primary = 0
+        WHERE character_id = ?
+          AND record_id <> ?
+      `).bind(characterId, versionId),
+    );
+  }
+
+  await env.DB.batch(statements);
+
+  return Response.json({
+    status: "updated",
+    version: await getCharacterVersion(
+      env,
+      characterId,
+      versionId,
+    ),
+  });
+}
+
+/* =====================================================
+   REQUEST HANDLER
+===================================================== */
+
 export default {
   async fetch(
     request: Request,
@@ -1106,6 +2140,8 @@ export default {
           ? claims.email
           : null;
     }
+
+    /* OVERVIEW */
 
     if (path === "/admin/api/overview") {
       if (request.method !== "GET") {
@@ -1153,6 +2189,8 @@ export default {
       }
     }
 
+    /* UNIVERSE COLLECTION */
+
     if (path === "/admin/api/universes") {
       try {
         if (request.method === "GET") {
@@ -1168,13 +2206,20 @@ export default {
         }
 
         return jsonError("Method not allowed.", 405);
-      } catch {
+      } catch (error) {
         return jsonError(
           "Could not process the universe request.",
           500,
+          {
+            debug: error instanceof Error
+              ? error.message
+              : String(error),
+          },
         );
       }
     }
+
+    /* UNIVERSE RECORD */
 
     const universeMatch = path.match(
       /^\/admin\/api\/universes\/([^/]+)(?:\/(archive|deletion-check))?$/,
@@ -1239,13 +2284,193 @@ export default {
         }
 
         return jsonError("Method not allowed.", 405);
-      } catch {
+      } catch (error) {
         return jsonError(
           "Could not process the universe request.",
           500,
+          {
+            debug: error instanceof Error
+              ? error.message
+              : String(error),
+          },
         );
       }
     }
+
+    /* CHARACTER COLLECTION */
+
+    if (path === "/admin/api/characters") {
+      try {
+        if (request.method === "GET") {
+          return await listCharacters(request, env);
+        }
+
+        if (request.method === "POST") {
+          return await createCharacter(
+            request,
+            env,
+            adminEmail,
+          );
+        }
+
+        return jsonError("Method not allowed.", 405);
+      } catch (error) {
+        return jsonError(
+          "Could not process the character request.",
+          500,
+          {
+            debug: error instanceof Error
+              ? error.message
+              : String(error),
+          },
+        );
+      }
+    }
+
+    /* CHARACTER AND CHARACTER VERSION ROUTES */
+
+    const characterVersionMatch = path.match(
+      /^\/admin\/api\/characters\/([^/]+)\/versions(?:\/([^/]+))?$/,
+    );
+
+    if (characterVersionMatch) {
+      let characterId: string;
+
+      try {
+        characterId = decodeURIComponent(
+          characterVersionMatch[1],
+        );
+      } catch {
+        return jsonError("Invalid character ID.", 400);
+      }
+
+      const versionIdPart = characterVersionMatch[2];
+
+      try {
+        if (!versionIdPart) {
+          if (request.method !== "POST") {
+            return jsonError("Method not allowed.", 405);
+          }
+
+          return await createCharacterVersion(
+            request,
+            env,
+            characterId,
+            adminEmail,
+          );
+        }
+
+        let versionId: string;
+
+        try {
+          versionId = decodeURIComponent(versionIdPart);
+        } catch {
+          return jsonError("Invalid version ID.", 400);
+        }
+
+        if (request.method === "GET") {
+          const version = await getCharacterVersion(
+            env,
+            characterId,
+            versionId,
+          );
+
+          if (!version) {
+            return jsonError(
+              "Character version not found.",
+              404,
+            );
+          }
+
+          return Response.json({
+            status: "online",
+            version,
+          });
+        }
+
+        if (request.method === "PATCH") {
+          return await updateCharacterVersion(
+            request,
+            env,
+            characterId,
+            versionId,
+            adminEmail,
+          );
+        }
+
+        return jsonError("Method not allowed.", 405);
+      } catch (error) {
+        return jsonError(
+          "Could not process the character version request.",
+          500,
+          {
+            debug: error instanceof Error
+              ? error.message
+              : String(error),
+          },
+        );
+      }
+    }
+
+    /* CHARACTER RECORD */
+
+    const characterMatch = path.match(
+      /^\/admin\/api\/characters\/([^/]+)$/,
+    );
+
+    if (characterMatch) {
+      let id: string;
+
+      try {
+        id = decodeURIComponent(characterMatch[1]);
+      } catch {
+        return jsonError("Invalid character ID.", 400);
+      }
+
+      try {
+        if (request.method === "GET") {
+          const character = await getCharacter(env, id);
+
+          if (!character) {
+            return jsonError("Character not found.", 404);
+          }
+
+          const versions = await getCharacterVersions(
+            env,
+            id,
+          );
+
+          return Response.json({
+            status: "online",
+            character,
+            versions,
+          });
+        }
+
+        if (request.method === "PATCH") {
+          return await updateCharacter(
+            request,
+            env,
+            id,
+            adminEmail,
+          );
+        }
+
+        return jsonError("Method not allowed.", 405);
+      } catch (error) {
+        return jsonError(
+          "Could not process the character request.",
+          500,
+          {
+            debug: error instanceof Error
+              ? error.message
+              : String(error),
+          },
+        );
+      }
+    }
+
+    /* PUBLIC HEALTH CHECKS */
 
     if (path === "/api/health") {
       try {
@@ -1329,4 +2554,3 @@ export default {
     return new Response("Not found", { status: 404 });
   },
 };
-
