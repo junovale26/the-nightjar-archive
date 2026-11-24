@@ -396,6 +396,7 @@ export default function CharactersWorkspace() {
         }
 
         characterId = data.character.id;
+        setEditingCharacter(data.character);
         createdNewCharacter = true;
       }
 
