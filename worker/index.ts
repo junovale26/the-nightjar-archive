@@ -1309,8 +1309,8 @@ async function createCharacterVersion(
   const id = crypto.randomUUID();
 
   const title = versionName
-    ? `${character.canonical_name} — ${versionName}`
-    : `${character.canonical_name} — ${universe.title}`;
+    ? `${character.canonical_name} â ${versionName}`
+    : `${character.canonical_name} â ${universe.title}`;
 
   const slug = await uniqueSlug(
     env,
@@ -1463,8 +1463,8 @@ async function updateCharacterVersion(
   if (isPrimary === null) return jsonError("Invalid primary version setting.", 400);
 
   const title = versionName
-    ? `${character.canonical_name} — ${versionName}`
-    : `${character.canonical_name} — ${existing.universe_title}`;
+    ? `${character.canonical_name} â ${versionName}`
+    : `${character.canonical_name} â ${existing.universe_title}`;
 
   const slug = await uniqueSlug(
     env,
@@ -1881,12 +1881,35 @@ async function updateRelationship(
 async function getRelationshipHistory(env: Env, id: string): Promise<Response> {
   if (!await getRelationship(env, id)) return jsonError("Relationship not found.", 404);
   const result = await env.DB.prepare(`
-    SELECT rh.* FROM relationship_history rh
+    SELECT
+      rh.*,
+      rs.relationship_type,
+      rs.custom_label,
+      rs.color,
+      rp.perspective_character_version_id,
+      rp.other_character_version_id,
+      perspective_character.canonical_name AS perspective_character_name,
+      other_character.canonical_name AS other_character_name,
+      linked_record.title AS related_record_title
+    FROM relationship_history rh
     INNER JOIN relationship_strands rs ON rs.id = rh.strand_id
     INNER JOIN relationship_perspectives rp ON rp.id = rs.perspective_id
+    INNER JOIN character_versions perspective_version
+      ON perspective_version.record_id = rp.perspective_character_version_id
+    INNER JOIN characters perspective_character
+      ON perspective_character.record_id = perspective_version.character_id
+    INNER JOIN character_versions other_version
+      ON other_version.record_id = rp.other_character_version_id
+    INNER JOIN characters other_character
+      ON other_character.record_id = other_version.character_id
+    LEFT JOIN archive_records linked_record
+      ON linked_record.id = rh.related_record_id
     WHERE rp.connection_id = ?
-    ORDER BY rh.created_at DESC
-  `).bind(id).all<RelationshipHistoryRecord>();
+    ORDER BY
+      CASE WHEN rh.effective_date IS NULL THEN 1 ELSE 0 END,
+      rh.effective_date DESC,
+      rh.created_at DESC
+  `).bind(id).all<RelationshipHistoryRecord & Record<string, unknown>>();
   return Response.json({
     status: "online",
     history: result.results.map((item) => ({
@@ -1895,6 +1918,144 @@ async function getRelationshipHistory(env: Env, id: string): Promise<Response> {
     })),
     total: result.results.length,
   });
+}
+
+async function createRelationshipHistory(
+  request: Request,
+  env: Env,
+  relationshipId: string,
+  email: string | null,
+): Promise<Response> {
+  if (!await getRelationship(env, relationshipId)) {
+    return jsonError("Relationship not found.", 404);
+  }
+  let body: Record<string, unknown>;
+  try { body = await request.json() as Record<string, unknown>; }
+  catch { return jsonError("Invalid JSON request body.", 400); }
+
+  const strandId = typeof body.strand_id === "string" ? body.strand_id.trim() : "";
+  if (!strandId) return jsonError("Choose the relationship strand this event belongs to.", 400);
+  const strand = await env.DB.prepare(`
+    SELECT rs.id, rs.relationship_type, rs.custom_label, rs.color,
+      rs.intensity, rs.status, rs.visibility, rs.description, rs.sort_order
+    FROM relationship_strands rs
+    INNER JOIN relationship_perspectives rp ON rp.id = rs.perspective_id
+    WHERE rs.id = ? AND rp.connection_id = ?
+  `).bind(strandId, relationshipId).first<RelationshipStrandRecord>();
+  if (!strand) return jsonError("That strand does not belong to this relationship.", 400);
+
+  const summary = typeof body.change_summary === "string"
+    ? body.change_summary.trim().slice(0, 2000) || null : null;
+  if (!summary) return jsonError("Add a short summary for this historical event.", 400);
+
+  const rawPrecision = body.date_precision ?? "unknown";
+  if (rawPrecision !== "exact" && rawPrecision !== "approximate" && rawPrecision !== "year" && rawPrecision !== "unknown") {
+    return jsonError("Choose exact, approximate, year, or unknown date precision.", 400);
+  }
+  const datePrecision = rawPrecision;
+  const effectiveDate = datePrecision === "unknown"
+    ? null
+    : typeof body.effective_date === "string"
+      ? body.effective_date.trim().slice(0, 80) || null
+      : null;
+  if (datePrecision !== "unknown" && !effectiveDate) {
+    return jsonError("Provide a date, or mark the date as unknown.", 400);
+  }
+
+  const relatedRecordId = typeof body.related_record_id === "string"
+    ? body.related_record_id.trim() || null : null;
+  if (relatedRecordId) {
+    const linkedRecord = await env.DB.prepare("SELECT id FROM archive_records WHERE id = ?")
+      .bind(relatedRecordId).first();
+    if (!linkedRecord) return jsonError("The linked archive record could not be found.", 400);
+  }
+
+  const historyId = crypto.randomUUID();
+  const snapshot = {
+    manual_entry: true,
+    relationship_type: strand.relationship_type,
+    custom_label: strand.custom_label,
+    color: strand.color,
+    intensity: strand.intensity,
+    status: strand.status,
+    visibility: strand.visibility,
+    description: strand.description,
+    sort_order: strand.sort_order,
+  };
+  await env.DB.prepare(`
+    INSERT INTO relationship_history (
+      id, strand_id, change_type, snapshot_json, change_summary,
+      effective_date, date_precision, related_record_id, changed_by
+    ) VALUES (?, ?, 'other', ?, ?, ?, ?, ?, ?)
+  `).bind(historyId, strandId, JSON.stringify(snapshot), summary,
+    effectiveDate, datePrecision, relatedRecordId, email).run();
+
+  const created = await env.DB.prepare(`
+    SELECT rh.*, linked_record.title AS related_record_title
+    FROM relationship_history rh
+    LEFT JOIN archive_records linked_record ON linked_record.id = rh.related_record_id
+    WHERE rh.id = ?
+  `).bind(historyId).first<RelationshipHistoryRecord & { related_record_title?: string | null }>();
+  return Response.json({
+    status: "created",
+    history: created ? { ...created, snapshot } : null,
+  }, { status: 201 });
+}
+
+async function updateRelationshipHistory(
+  request: Request,
+  env: Env,
+  relationshipId: string,
+  historyId: string,
+): Promise<Response> {
+  if (!await getRelationship(env, relationshipId)) {
+    return jsonError("Relationship not found.", 404);
+  }
+  const belongs = await env.DB.prepare(`
+    SELECT rh.id FROM relationship_history rh
+    INNER JOIN relationship_strands rs ON rs.id = rh.strand_id
+    INNER JOIN relationship_perspectives rp ON rp.id = rs.perspective_id
+    WHERE rh.id = ? AND rp.connection_id = ?
+  `).bind(historyId, relationshipId).first();
+  if (!belongs) return jsonError("History entry not found.", 404);
+
+  let body: Record<string, unknown>;
+  try { body = await request.json() as Record<string, unknown>; }
+  catch { return jsonError("Invalid JSON request body.", 400); }
+  const current = await env.DB.prepare(
+    "SELECT change_summary, effective_date, date_precision, related_record_id FROM relationship_history WHERE id = ?",
+  ).bind(historyId).first<Pick<RelationshipHistoryRecord, "change_summary" | "effective_date" | "date_precision" | "related_record_id">>();
+  if (!current) return jsonError("History entry not found.", 404);
+
+  const summary = body.change_summary === undefined ? current.change_summary
+    : typeof body.change_summary === "string" ? body.change_summary.trim().slice(0, 2000) || null : null;
+  if (!summary) return jsonError("A history entry needs a summary.", 400);
+  const precision = body.date_precision === undefined ? current.date_precision : body.date_precision;
+  if (precision !== "exact" && precision !== "approximate" && precision !== "year" && precision !== "unknown") {
+    return jsonError("Choose exact, approximate, year, or unknown date precision.", 400);
+  }
+  const effectiveDate = precision === "unknown" ? null
+    : body.effective_date === undefined ? current.effective_date
+    : typeof body.effective_date === "string" ? body.effective_date.trim().slice(0, 80) || null : null;
+  if (precision !== "unknown" && !effectiveDate) {
+    return jsonError("Provide a date, or mark the date as unknown.", 400);
+  }
+  const relatedRecordId = body.related_record_id === undefined ? current.related_record_id
+    : typeof body.related_record_id === "string" ? body.related_record_id.trim() || null : null;
+  if (relatedRecordId) {
+    const linkedRecord = await env.DB.prepare("SELECT id FROM archive_records WHERE id = ?")
+      .bind(relatedRecordId).first();
+    if (!linkedRecord) return jsonError("The linked archive record could not be found.", 400);
+  }
+
+  await env.DB.prepare(`
+    UPDATE relationship_history
+    SET change_summary = ?, effective_date = ?, date_precision = ?, related_record_id = ?
+    WHERE id = ?
+  `).bind(summary, effectiveDate, precision, relatedRecordId, historyId).run();
+  return Response.json({ status: "updated", history_id: historyId,
+    change_summary: summary, effective_date: effectiveDate,
+    date_precision: precision, related_record_id: relatedRecordId });
 }
 
 async function deleteRelationship(env: Env, id: string): Promise<Response> {
@@ -2178,7 +2339,7 @@ export default {
     /* INDIVIDUAL RELATIONSHIP */
 
     const relationshipMatch = path.match(
-      /^\/admin\/api\/relationships\/([^/]+)(?:\/(history))?$/,
+      /^\/admin\/api\/relationships\/([^/]+)(?:\/(history)(?:\/([^/]+))?)?$/,
     );
 
     if (relationshipMatch) {
@@ -2191,11 +2352,23 @@ export default {
       }
 
       const relationshipAction = relationshipMatch[2];
+      const historyIdPart = relationshipMatch[3];
 
       try {
+        if (relationshipAction === "history" && historyIdPart) {
+          let historyId: string;
+          try { historyId = decodeURIComponent(historyIdPart); }
+          catch { return jsonError("Invalid history entry ID.", 400); }
+          if (request.method === "PATCH") {
+            return await updateRelationshipHistory(request, env, id, historyId);
+          }
+          return jsonError("Method not allowed.", 405);
+        }
+
         if (relationshipAction === "history") {
-          if (request.method !== "GET") return jsonError("Method not allowed.", 405);
-          return await getRelationshipHistory(env, id);
+          if (request.method === "GET") return await getRelationshipHistory(env, id);
+          if (request.method === "POST") return await createRelationshipHistory(request, env, id, adminEmail);
+          return jsonError("Method not allowed.", 405);
         }
 
         if (request.method === "GET") {
@@ -2294,4 +2467,3 @@ export default {
     return new Response("Not found", { status: 404 });
   },
 };
-
