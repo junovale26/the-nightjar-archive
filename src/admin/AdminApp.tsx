@@ -727,15 +727,18 @@ function AdminApp() {
 
           {activeSection === "characters" && <CharactersWorkspace />}
 
-{activeSection !== "overview" &&
-  activeSection !== "universes" &&
-  activeSection !== "characters" && (
-  <header className="admin-page-heading">
-              <span className="admin-eyebrow">CURATOR WORKSPACE</span>
-              <h1>{activeItem?.label}</h1>
-              <p>This workspace is being prepared.</p>
-            </header>
-          )}
+          {activeSection === "relationships" && <RelationshipsWorkspace />}
+
+          {activeSection !== "overview" &&
+            activeSection !== "universes" &&
+            activeSection !== "characters" &&
+            activeSection !== "relationships" && (
+              <header className="admin-page-heading">
+                <span className="admin-eyebrow">CURATOR WORKSPACE</span>
+                <h1>{activeItem?.label}</h1>
+                <p>This workspace is being prepared.</p>
+              </header>
+            )}
         </div>
       </main>
 
