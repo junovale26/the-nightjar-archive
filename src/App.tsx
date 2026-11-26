@@ -133,9 +133,9 @@ function App() {
                 <span>â³</span>
                 <small>THE ARCHIVE</small>
               </div>
-              <span className="art-bottom">COLLECTED STORIES Â· VOL. I</span>
+              <span className="art-bottom">COLLECTIONS · VOL. I</span>
             </div>
-            <span className="art-side-note">A STUDY IN IMAGINED WORLDS</span>
+            <span className="art-side-note">A STUDY IN CREATION</span>
           </div>
         </section>
 
