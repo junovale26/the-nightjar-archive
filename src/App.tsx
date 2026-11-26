@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import PublicCharacters from "./PublicCharacters";
 
 type Universe = {
   id: string;
@@ -61,25 +60,10 @@ function App() {
   const [loadingUniverses, setLoadingUniverses] = useState(true);
   const [universeError, setUniverseError] = useState(false);
 
-  const publicCharactersRoute = window.location.pathname.match(
-  /^\/universes\/([^/]+)\/characters(?:\/([^/]+))?\/?$/
-);
-
-const universeRoute = window.location.pathname.match(
-  /^\/universes\/([^/]+)\/?$/
-);
-
-const requestedUniverseSlug = publicCharactersRoute
-  ? decodeURIComponent(publicCharactersRoute[1])
-  : universeRoute
+  const universeRoute = window.location.pathname.match(/^\/universes\/([^/]+)\/?$/);
+  const requestedUniverseSlug = universeRoute
     ? decodeURIComponent(universeRoute[1])
     : null;
-
-const requestedCharacterSlug = publicCharactersRoute?.[2]
-  ? decodeURIComponent(publicCharactersRoute[2])
-  : null;
-
-const isCharactersRoute = Boolean(publicCharactersRoute);
   const currentUniverse = requestedUniverseSlug
     ? universes.find(
         (universe) => (universe.slug || universe.id) === requestedUniverseSlug
@@ -225,9 +209,18 @@ const isCharactersRoute = Boolean(publicCharactersRoute);
                         <h3>{section.title}</h3>
                         <p>{section.description}</p>
                       </div>
-                      <span className="universe-section-card-bottom">
-                        CONTENT WILL APPEAR HERE
-                      </span>
+                     {section.id === "characters" ? (
+  <a
+    className="universe-section-card-bottom universe-section-card-link"
+    href={`/universes/${encodeURIComponent(currentUniverse.slug || currentUniverse.id)}/characters`}
+  >
+    EXPLORE CHARACTERS ↗
+  </a>
+) : (
+  <span className="universe-section-card-bottom">
+    CONTENT WILL APPEAR HERE
+  </span>
+)}
                     </article>
                   ))}
                 </div>
@@ -236,8 +229,6 @@ const isCharactersRoute = Boolean(publicCharactersRoute);
               <div className="universe-return">
                 <a href="/#universes">{"\u2190"} Return to all universes</a>
               </div>
-                          </>
-            )}
             </>
           ) : (
             <section className="universe-unavailable">
@@ -444,4 +435,3 @@ const isCharactersRoute = Boolean(publicCharactersRoute);
   );
 }
 
-export default App;
