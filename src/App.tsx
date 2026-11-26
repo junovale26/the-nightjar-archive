@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import PublicRelationships from "./PublicRelationships";
 
 type Universe = {
   id: string;
@@ -197,7 +198,7 @@ function App() {
                   {universeSections.map((section) => (
                     <article
                       className="universe-section-card"
-                      id={section.id}
+                      id={section.id === "relationships" ? undefined : section.id}
                       key={section.id}
                     >
                       <div className="universe-section-card-top">
@@ -216,11 +217,46 @@ function App() {
   >
     EXPLORE CHARACTERS ↗
   </a>
+) : section.id === "relationships" ? (
+  <a
+    className="universe-section-card-bottom universe-section-card-link"
+    href="#relationships"
+  >
+    EXPLORE RELATIONSHIPS ↗
+  </a>
 ) : (
   <span className="universe-section-card-bottom">
     CONTENT WILL APPEAR HERE
   </span>
 )}
+  <a
+    className="universe-section-card-bottom universe-section-card-link"
+    href={`/universes/${encodeURIComponent(currentUniverse.slug || currentUniverse.id)}/characters`}
+  >
+    EXPLORE CHARACTERS ↗
+  </a>
+) : (
+  <span className="universe-section-card-bottom">
+    CONTENT WILL APPEAR HERE
+  </span>
+)}
+<section className="universe-relationships" id="relationships">
+  <div className="universe-explore-heading">
+    <div>
+      <span className="eyebrow">THE CONNECTIONS INDEX</span>
+      <h2>People &amp; relationships<span>.</span></h2>
+    </div>
+    <p>
+      A map of the connections, loyalties, affections and histories
+      that bind this world together.
+    </p>
+  </div>
+
+  <PublicRelationships
+    universeSlug={currentUniverse.slug || currentUniverse.id}
+  />
+</section>
+
                     </article>
                   ))}
                 </div>
@@ -301,7 +337,21 @@ function App() {
           .universe-return a, .universe-unavailable a { color:#53634b; font-size:.7rem; letter-spacing:.13em; text-decoration:none; text-transform:uppercase; }
           .universe-unavailable h1 { max-width:650px; color:#344532; font-family:Georgia,serif; font-size:clamp(2.3rem,7vw,4rem); font-weight:400; }
           .universe-unavailable p { color:#68705f; font-family:Georgia,serif; }
+          .universe-relationships {
+          padding: 58px 22px 65px;
+          background: #e5e5d8;
+          scroll-margin-top: 65px;
+          }
+
+          .universe-relationships .universe-explore-heading {
+          max-width: 1100px;
+          margin-left: auto;
+          margin-right: auto;
+          }
           @media (max-width:600px) {
+             .universe-relationships {
+             padding: 43px 15px 48px;
+             }
             .universe-masthead { min-height:235px; padding:45px 20px 42px; }
             .universe-masthead-index { right:10px; font-size:.45rem; }
             .universe-local-nav a { padding:15px 16px; font-size:.63rem; }
