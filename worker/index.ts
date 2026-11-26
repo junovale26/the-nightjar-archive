@@ -555,6 +555,197 @@ async function listPublicUniverses(env: Env): Promise<Response> {
   });
 }
 
+
+type PublicCharacterRow = {
+  id: string;
+  slug: string;
+  canonical_name: string;
+  aliases_json: string;
+  character_summary: string | null;
+  version_name: string | null;
+  version_summary: string | null;
+  biography: string | null;
+  appearance_json: string;
+  universe_title: string;
+};
+
+function publicCharacterAppearance(value: string): {
+  description: string | null;
+  profile_picture_url: string | null;
+} {
+  try {
+    const parsed = JSON.parse(value || "{}") as Record<string, unknown>;
+
+    const rawUrl =
+      typeof parsed.profile_picture_url === "string"
+        ? parsed.profile_picture_url.trim()
+        : "";
+
+    let safeUrl: string | null = null;
+
+    if (rawUrl) {
+      try {
+        const url = new URL(rawUrl);
+        if (url.protocol === "https:" || url.protocol === "http:") {
+          safeUrl = url.toString();
+        }
+      } catch {
+        safeUrl = null;
+      }
+    }
+
+    return {
+      description:
+        typeof parsed.description === "string"
+          ? parsed.description
+          : null,
+      profile_picture_url: safeUrl,
+    };
+  } catch {
+    return {
+      description: null,
+      profile_picture_url: null,
+    };
+  }
+}
+
+function publicCharacterAliases(value: string): string[] {
+  try {
+    const parsed = JSON.parse(value || "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is string => typeof item === "string",
+    );
+  } catch {
+    return [];
+  }
+}
+
+function publicCharacterCard(row: PublicCharacterRow) {
+  const appearance = publicCharacterAppearance(row.appearance_json);
+
+  return {
+    id: row.id,
+    slug: row.slug,
+    canonical_name: row.canonical_name,
+    aliases: publicCharacterAliases(row.aliases_json),
+    version_name: row.version_name,
+    summary: row.version_summary || row.character_summary,
+    profile_picture_url: appearance.profile_picture_url,
+  };
+}
+
+async function listPublicCharacters(
+  env: Env,
+  universeSlug: string,
+): Promise<Response> {
+  const result = await env.DB.prepare(`
+    SELECT
+      version_ar.id,
+      version_ar.slug,
+      character.canonical_name,
+      character.aliases_json,
+      character_ar.summary AS character_summary,
+      cv.version_name,
+      cv.summary AS version_summary,
+      cv.appearance_json,
+      cv.biography,
+      universe_ar.title AS universe_title
+    FROM character_versions cv
+    INNER JOIN archive_records version_ar
+      ON version_ar.id = cv.record_id
+    INNER JOIN archive_records character_ar
+      ON character_ar.id = cv.character_id
+    INNER JOIN characters character
+      ON character.record_id = cv.character_id
+    INNER JOIN archive_records universe_ar
+      ON universe_ar.id = cv.universe_id
+    WHERE universe_ar.slug = ?
+      AND universe_ar.record_type = 'universe'
+      AND universe_ar.status = 'published'
+      AND universe_ar.visibility = 'public'
+      AND character_ar.record_type = 'character'
+      AND character_ar.status = 'published'
+      AND character_ar.visibility = 'public'
+      AND version_ar.record_type = 'character_version'
+      AND version_ar.status = 'published'
+      AND version_ar.visibility = 'public'
+    ORDER BY character.canonical_name COLLATE NOCASE ASC
+  `).bind(universeSlug).all<PublicCharacterRow>();
+
+  return Response.json({
+    status: "online",
+    characters: result.results.map(publicCharacterCard),
+    total: result.results.length,
+  }, {
+    headers: {
+      "Cache-Control": "public, max-age=60, s-maxage=60",
+    },
+  });
+}
+
+async function getPublicCharacter(
+  env: Env,
+  universeSlug: string,
+  characterSlug: string,
+): Promise<Response> {
+  const row = await env.DB.prepare(`
+    SELECT
+      version_ar.id,
+      version_ar.slug,
+      character.canonical_name,
+      character.aliases_json,
+      character_ar.summary AS character_summary,
+      cv.version_name,
+      cv.summary AS version_summary,
+      cv.appearance_json,
+      cv.biography,
+      universe_ar.title AS universe_title
+    FROM character_versions cv
+    INNER JOIN archive_records version_ar
+      ON version_ar.id = cv.record_id
+    INNER JOIN archive_records character_ar
+      ON character_ar.id = cv.character_id
+    INNER JOIN characters character
+      ON character.record_id = cv.character_id
+    INNER JOIN archive_records universe_ar
+      ON universe_ar.id = cv.universe_id
+    WHERE universe_ar.slug = ?
+      AND universe_ar.record_type = 'universe'
+      AND universe_ar.status = 'published'
+      AND universe_ar.visibility = 'public'
+      AND character_ar.record_type = 'character'
+      AND character_ar.status = 'published'
+      AND character_ar.visibility = 'public'
+      AND version_ar.slug = ?
+      AND version_ar.record_type = 'character_version'
+      AND version_ar.status = 'published'
+      AND version_ar.visibility = 'public'
+    LIMIT 1
+  `).bind(universeSlug, characterSlug).first<PublicCharacterRow>();
+
+  if (!row) {
+    return jsonError("Character not found.", 404);
+  }
+
+  const appearance = publicCharacterAppearance(row.appearance_json);
+
+  return Response.json({
+    status: "online",
+    character: {
+      ...publicCharacterCard(row),
+      universe_title: row.universe_title,
+      character_summary: row.character_summary,
+      biography: row.biography,
+      appearance_description: appearance.description,
+    },
+  }, {
+    headers: {
+      "Cache-Control": "public, max-age=60, s-maxage=60",
+    },
+  });
+}
+
 async function createUniverse(
   request: Request,
   env: Env,
@@ -2128,6 +2319,43 @@ export default {
         return jsonError("Could not retrieve public collections.", 500);
       }
     }
+
+const publicCharactersMatch = path.match(
+  /^\/api\/public\/universes\/([^/]+)\/characters(?:\/([^/]+))?\/?$/,
+);
+
+if (publicCharactersMatch) {
+  if (request.method !== "GET") {
+    return jsonError("Method not allowed.", 405);
+  }
+
+  let universeSlug: string;
+  let characterSlug: string | null = null;
+
+  try {
+    universeSlug = decodeURIComponent(publicCharactersMatch[1]);
+
+    if (publicCharactersMatch[2]) {
+      characterSlug = decodeURIComponent(publicCharactersMatch[2]);
+    }
+  } catch {
+    return jsonError("Invalid character address.", 400);
+  }
+
+  try {
+    if (characterSlug) {
+      return await getPublicCharacter(
+        env,
+        universeSlug,
+        characterSlug,
+      );
+    }
+
+    return await listPublicCharacters(env, universeSlug);
+  } catch {
+    return jsonError("Could not retrieve the public characters.", 500);
+  }
+}
 
     let adminEmail: string | null = null;
 
