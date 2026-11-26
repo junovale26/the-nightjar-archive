@@ -102,7 +102,7 @@ export default function PublicCharacters({
   }, [collectionUrl, characterSlug]);
 
   return (
-    <section className="public-characters">
+    <section className="public-characters" id="characters">
       <div className="public-characters-heading">
         <span className="eyebrow">
           {characterSlug ? "A CHARACTER DOSSIER" : "THE PEOPLE OF THIS WORLD"}
