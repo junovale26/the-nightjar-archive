@@ -142,8 +142,7 @@ function App() {
         <section className="intro-strip" id="about">
           <span>01 / THE ARCHIVE</span>
           <p>
-            Not everything worth preserving has happened.
-            Some things are made, remembered, and kept.
+            You never know enough about your characters
           </p>
           <span>EST. MMXXVI</span>
         </section>
@@ -155,8 +154,8 @@ function App() {
               <h2>The collections<span>.</span></h2>
             </div>
             <p>
-              Each world has its own history, inhabitants
-              and identity. Choose a collection to begin.
+              What a strange thing to consider inaginging a world
+              into being with nothing but words, intention, and desire.
             </p>
           </div>
 
@@ -209,13 +208,13 @@ function App() {
         <section className="collection-note" id="collection">
           <span className="eyebrow">A NOTE FROM THE COLLECTOR</span>
           <h2>
-            Some lives are
+            "There is nothing to write
             <br />
-            too interesting to <em>leave unwritten.</em>
+            all you do is sit down at a typewriter <em>and bleed." - Ernest Hemmingway</em>
           </h2>
           <p>
-            Characters, connections, histories and fragments of stories.
-            All gathered in one place, each with a world of their own.
+            Write it. Shoot it. Publish it. Crochet it. Sauté it.
+            Whatever. MAKE! 
           </p>
         </section>
       </main>
@@ -223,7 +222,7 @@ function App() {
       <footer className="site-footer">
         <span>THE NIGHTJAR ARCHIVE</span>
         <span>A PRIVATE COLLECTION Â· A PUBLIC MUSEUM</span>
-        <span>MMXXVI</span>
+        <span>est. MMXXVI</span>
       </footer>
     </div>
   );
