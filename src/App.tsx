@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import PublicRelationships from "./PublicRelationships";
 
@@ -65,6 +66,7 @@ function App() {
   const requestedUniverseSlug = universeRoute
     ? decodeURIComponent(universeRoute[1])
     : null;
+
   const currentUniverse = requestedUniverseSlug
     ? universes.find(
         (universe) => (universe.slug || universe.id) === requestedUniverseSlug
@@ -210,56 +212,46 @@ function App() {
                         <h3>{section.title}</h3>
                         <p>{section.description}</p>
                       </div>
-                     {section.id === "characters" ? (
-  <a
-    className="universe-section-card-bottom universe-section-card-link"
-    href={`/universes/${encodeURIComponent(currentUniverse.slug || currentUniverse.id)}/characters`}
-  >
-    EXPLORE CHARACTERS ↗
-  </a>
-) : section.id === "relationships" ? (
-  <a
-    className="universe-section-card-bottom universe-section-card-link"
-    href="#relationships"
-  >
-    EXPLORE RELATIONSHIPS ↗
-  </a>
-) : (
-  <span className="universe-section-card-bottom">
-    CONTENT WILL APPEAR HERE
-  </span>
-)}
-  <a
-    className="universe-section-card-bottom universe-section-card-link"
-    href={`/universes/${encodeURIComponent(currentUniverse.slug || currentUniverse.id)}/characters`}
-  >
-    EXPLORE CHARACTERS ↗
-  </a>
-) : (
-  <span className="universe-section-card-bottom">
-    CONTENT WILL APPEAR HERE
-  </span>
-)}
-<section className="universe-relationships" id="relationships">
-  <div className="universe-explore-heading">
-    <div>
-      <span className="eyebrow">THE CONNECTIONS INDEX</span>
-      <h2>People &amp; relationships<span>.</span></h2>
-    </div>
-    <p>
-      A map of the connections, loyalties, affections and histories
-      that bind this world together.
-    </p>
-  </div>
 
-  <PublicRelationships
-    universeSlug={currentUniverse.slug || currentUniverse.id}
-  />
-</section>
-
+                      {section.id === "characters" ? (
+                        <a
+                          className="universe-section-card-bottom universe-section-card-link"
+                          href={`/universes/${encodeURIComponent(currentUniverse.slug || currentUniverse.id)}/characters`}
+                        >
+                          EXPLORE CHARACTERS ↗
+                        </a>
+                      ) : section.id === "relationships" ? (
+                        <a
+                          className="universe-section-card-bottom universe-section-card-link"
+                          href="#relationships"
+                        >
+                          EXPLORE RELATIONSHIPS ↗
+                        </a>
+                      ) : (
+                        <span className="universe-section-card-bottom">
+                          CONTENT WILL APPEAR HERE
+                        </span>
+                      )}
                     </article>
                   ))}
                 </div>
+              </section>
+
+              <section className="universe-relationships" id="relationships">
+                <div className="universe-explore-heading">
+                  <div>
+                    <span className="eyebrow">THE CONNECTIONS INDEX</span>
+                    <h2>People &amp; relationships<span>.</span></h2>
+                  </div>
+                  <p>
+                    A map of the connections, loyalties, affections and histories
+                    that bind this world together.
+                  </p>
+                </div>
+
+                <PublicRelationships
+                  universeSlug={currentUniverse.slug || currentUniverse.id}
+                />
               </section>
 
               <div className="universe-return">
@@ -333,25 +325,16 @@ function App() {
           .universe-section-card h3 { margin:9px 0; color:#344532; font-family:Georgia,serif; font-size:1.8rem; font-weight:400; }
           .universe-section-card p { max-width:390px; margin:0; color:#596052; font-size:.83rem; line-height:1.65; }
           .universe-section-card-bottom { margin-top:24px; padding-top:12px; border-top:1px solid #d0d1c3; }
+          .universe-section-card-link { color:#53634b; text-decoration:none; cursor:pointer; }
+          .universe-section-card-link:hover { color:#344532; }
+          .universe-relationships { padding:58px 22px 65px; background:#e5e5d8; scroll-margin-top:65px; }
+          .universe-relationships .universe-explore-heading { max-width:1100px; margin-left:auto; margin-right:auto; }
           .universe-return { padding:0 22px 55px; text-align:center; }
           .universe-return a, .universe-unavailable a { color:#53634b; font-size:.7rem; letter-spacing:.13em; text-decoration:none; text-transform:uppercase; }
           .universe-unavailable h1 { max-width:650px; color:#344532; font-family:Georgia,serif; font-size:clamp(2.3rem,7vw,4rem); font-weight:400; }
           .universe-unavailable p { color:#68705f; font-family:Georgia,serif; }
-          .universe-relationships {
-          padding: 58px 22px 65px;
-          background: #e5e5d8;
-          scroll-margin-top: 65px;
-          }
-
-          .universe-relationships .universe-explore-heading {
-          max-width: 1100px;
-          margin-left: auto;
-          margin-right: auto;
-          }
           @media (max-width:600px) {
-             .universe-relationships {
-             padding: 43px 15px 48px;
-             }
+            .universe-relationships { padding:43px 15px 48px; }
             .universe-masthead { min-height:235px; padding:45px 20px 42px; }
             .universe-masthead-index { right:10px; font-size:.45rem; }
             .universe-local-nav a { padding:15px 16px; font-size:.63rem; }
@@ -484,4 +467,6 @@ function App() {
     </div>
   );
 }
+
+export default App;
 
