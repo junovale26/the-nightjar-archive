@@ -208,9 +208,9 @@ function App() {
         <section className="collection-note" id="collection">
           <span className="eyebrow">A NOTE FROM THE COLLECTOR</span>
           <h2>
-            "There is nothing to write
+            "There is nothing to write,
             <br />
-            all you do is sit down at a typewriter <em>and bleed." - Ernest Hemmingway</em>
+            all you do is sit down at a typewriter and bleed." <em> — Ernest Hemmingway</em>
           </h2>
           <p>
             Write it. Shoot it. Publish it. Crochet it. Sauté it.
