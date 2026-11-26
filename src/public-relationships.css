@@ -1,0 +1,295 @@
+
+.public-relationships {
+  --relationship-paper: #f2efe5;
+  --relationship-green: #344b3b;
+  --relationship-ink: #34372f;
+  --relationship-muted: #85877f;
+  --relationship-rule: #d5d0c2;
+
+  width: 100%;
+  color: var(--relationship-ink);
+  font-family: inherit;
+  padding: 20px 0 30px;
+}
+
+.relationship-key {
+  border-top: 1px solid var(--relationship-rule);
+  border-bottom: 1px solid var(--relationship-rule);
+  margin-bottom: 16px;
+}
+
+.relationship-key-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--relationship-green);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  cursor: pointer;
+}
+
+.relationship-key-content {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 22px;
+  padding: 0 4px 15px;
+  font-size: 11px;
+  color: var(--relationship-muted);
+}
+
+.relationship-key-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.relationship-key-item i {
+  display: inline-block;
+  width: 25px;
+  height: 2px;
+}
+
+.relationship-key-note {
+  font-size: 10px;
+  letter-spacing: 0.03em;
+}
+
+.relationship-graph-wrap {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: var(--relationship-paper);
+  border: 1px solid var(--relationship-rule);
+  touch-action: none;
+}
+
+.relationship-graph {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 360px;
+  touch-action: none;
+  user-select: none;
+}
+
+.relationship-graph-controls {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.relationship-graph-controls button {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--relationship-rule);
+  background: rgba(242, 239, 229, 0.94);
+  color: var(--relationship-green);
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.relationship-graph-controls button:hover {
+  background: white;
+}
+
+.relationship-line {
+  fill: none;
+  stroke-width: 2;
+  pointer-events: none;
+  transition: opacity 0.2s ease, stroke-width 0.2s ease;
+}
+
+.relationship-line.is-selected {
+  stroke-width: 3.5;
+}
+
+.relationship-line-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 20;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.relationship-node {
+  outline: none;
+  touch-action: none;
+}
+
+.relationship-node-ring {
+  fill: var(--relationship-green);
+  stroke: var(--relationship-paper);
+  stroke-width: 4;
+  transition: r 0.2s ease;
+}
+
+.relationship-node image {
+  pointer-events: none;
+}
+
+.relationship-node-initial {
+  fill: var(--relationship-paper);
+  font-family: Georgia, serif;
+  font-size: 29px;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+.relationship-node-name {
+  fill: var(--relationship-ink);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: var(--relationship-paper);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.relationship-detail {
+  position: relative;
+  margin-top: 16px;
+  padding: 23px 24px;
+  border: 1px solid var(--relationship-rule);
+  background: var(--relationship-paper);
+  animation: relationship-appear 0.2s ease;
+}
+
+.relationship-detail-close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  border: 0;
+  background: transparent;
+  color: var(--relationship-muted);
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.relationship-detail-eyebrow {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--relationship-muted);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.19em;
+}
+
+.relationship-detail h3 {
+  margin: 0 30px 8px 0;
+  color: var(--relationship-green);
+  font-family: Georgia, serif;
+  font-size: 23px;
+  font-weight: 400;
+}
+
+.relationship-detail-pair {
+  margin: 0 0 13px;
+  font-size: 12px;
+  letter-spacing: 0.025em;
+}
+
+.relationship-detail-pair span {
+  color: var(--relationship-muted);
+  padding: 0 5px;
+}
+
+.relationship-detail-status {
+  display: inline-block;
+  margin: 0 0 12px;
+  padding: 4px 8px;
+  border: 1px solid var(--relationship-rule);
+  color: var(--relationship-muted);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.relationship-detail-description {
+  margin: 0;
+  font-family: Georgia, serif;
+  font-size: 14px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.relationship-graph-caption {
+  margin: 12px 0 0;
+  color: var(--relationship-muted);
+  font-size: 9px;
+  letter-spacing: 0.13em;
+  text-align: center;
+}
+
+.relationship-message {
+  padding: 35px 15px;
+  color: var(--relationship-muted);
+  font-family: Georgia, serif;
+  font-size: 15px;
+  text-align: center;
+}
+
+@keyframes relationship-appear {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 600px) {
+  .public-relationships {
+    padding-top: 12px;
+  }
+
+  .relationship-graph {
+    min-height: 300px;
+  }
+
+  .relationship-node-name {
+    font-size: 18px;
+  }
+
+  .relationship-detail {
+    padding: 20px 17px;
+  }
+
+  .relationship-detail h3 {
+    font-size: 21px;
+  }
+
+  .relationship-key-content {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .relationship-detail {
+    animation: none;
+  }
+
+  .relationship-line,
+  .relationship-node-ring {
+    transition: none;
+  }
+}
