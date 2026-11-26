@@ -1,0 +1,103 @@
+/* The Nightjar Archive — relationship workspace */
+.relationships-workspace {
+  display: grid;
+  gap: 22px;
+  color: #30382d;
+  min-width: 0;
+}
+.relationships-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+.relationships-header h2 { margin: 5px 0 7px; font-family: Georgia, serif; font-size: clamp(1.7rem, 4vw, 2.25rem); font-weight: 500; }
+.relationships-header p { max-width: 650px; margin: 0; color: #707568; line-height: 1.6; }
+.relationships-eyebrow { display: inline-block; color: #858b78; font-size: .68rem; letter-spacing: .15em; font-weight: 700; }
+.relationships-workspace button {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid #b9bdad;
+  border-radius: 7px;
+  padding: 9px 13px;
+  background: #f5f4ec;
+  color: #30382d;
+  transition: background .16s ease, border-color .16s ease;
+}
+.relationships-workspace button:hover { background: #eaece1; border-color: #8e9883; }
+.relationships-workspace button:disabled { opacity: .5; cursor: not-allowed; }
+.relationships-toolbar {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(220px, 2fr) minmax(150px, .8fr);
+  gap: 12px;
+  padding: 15px;
+  background: #f6f5ef;
+  border: 1px solid #e0e0d6;
+  border-radius: 10px;
+}
+.relationships-toolbar label, .relationship-editor label { display: grid; gap: 6px; color: #62695d; font-size: .85rem; }
+.relationships-toolbar input, .relationships-toolbar select {
+  width: 100%; min-width: 0; box-sizing: border-box; padding: 10px 11px;
+  border: 1px solid #c9c9c0; border-radius: 7px; background: #fff;
+  color: #292d25; font: inherit;
+}
+.relationships-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: start; }
+.relationship-card { min-width: 0; padding: 18px; border: 1px solid #dedfd4; border-radius: 11px; background: #fffefa; box-shadow: 0 3px 12px #30382d0a; }
+.relationship-card-heading { display: flex; justify-content: space-between; gap: 12px; }
+.relationship-card-heading h3 { margin: 5px 0 4px; font: 500 1.25rem/1.25 Georgia, serif; color: #343b30; }
+.relationship-card-heading p { margin: 0; color: #85897e; font-size: .83rem; }
+.relationship-card-notes { margin: 14px 0; padding: 11px 12px; background: #f6f5ef; border-left: 2px solid #aab39c; color: #646b60; line-height: 1.55; white-space: pre-wrap; }
+.relationship-perspectives-list { display: grid; gap: 12px; margin-top: 16px; }
+.relationship-perspective { padding: 12px; border: 1px solid #e6e6dd; border-radius: 8px; background: #fbfaf6; }
+.relationship-perspective > strong { display: block; font-size: .9rem; line-height: 1.45; }
+.relationship-perspective > strong span { color: #9aa18d; padding: 0 4px; }
+.relationship-perspective > p { margin: 7px 0 0; color: #707568; font-size: .85rem; line-height: 1.5; white-space: pre-wrap; }
+.relationship-strands { display: grid; gap: 8px; margin-top: 11px; }
+.relationship-strand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.relationship-strand-swatch { width: 11px; height: 30px; flex: 0 0 11px; border-radius: 5px; border: 1px solid #00000012; }
+.relationship-strand > span:last-child { display: grid; gap: 2px; min-width: 0; }
+.relationship-strand b { font-size: .84rem; font-weight: 600; }
+.relationship-strand small { color: #888d81; font-size: .72rem; text-transform: capitalize; }
+.relationship-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 13px; border-top: 1px solid #ecece4; }
+.relationship-card-actions button { padding: 7px 11px; font-size: .82rem; }
+.relationship-card-actions button:last-child { margin-left: auto; color: #8a5149; border-color: #dfc9c3; background: #fbf5f2; }
+.relationship-empty, .relationships-empty { padding: 35px 20px; border: 1px dashed #cfd2c5; border-radius: 10px; text-align: center; background: #faf9f4; }
+.relationships-empty h3 { margin: 0 0 7px; font: 500 1.25rem Georgia, serif; }
+.relationships-empty p { margin: 0; color: #7a8074; }
+.relationships-error { margin: 0; padding: 11px 13px; border: 1px solid #e4c7bf; border-radius: 7px; background: #fbefeb; color: #874b40; }
+.relationship-modal-backdrop { position: fixed; z-index: 1000; inset: 0; display: flex; align-items: center; justify-content: center; padding: 18px; overflow-y: auto; background: #20251dcc; }
+.relationship-editor { width: min(900px, 100%); max-height: min(92vh, 1000px); display: flex; flex-direction: column; overflow: hidden; border: 1px solid #d8d8cc; border-radius: 12px; background: #fbfaf5; box-shadow: 0 20px 70px #0004; }
+.relationship-editor-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; padding: 20px 22px; border-bottom: 1px solid #e2e2d8; }
+.relationship-editor-header h2 { margin: 5px 0 0; font: 500 1.55rem Georgia, serif; }
+.relationship-editor-header > button { padding: 3px 10px; font-size: 1.5rem; line-height: 1.2; }
+.relationship-editor-body { overflow-y: auto; padding: 20px 22px; }
+.relationship-editor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; }
+.relationship-editor-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 20px 0 12px; }
+.relationship-editor-section-heading h3 { margin: 0; font: 500 1.15rem Georgia, serif; }
+.relationship-perspectives-list .relationship-perspective-editor { padding: 15px; margin-bottom: 14px; border: 1px solid #dedfd4; border-radius: 9px; background: #fffefa; }
+.relationship-perspective-editor { display: grid; gap: 13px; }
+.relationship-strand-editor { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 13px; border: 1px solid #e5e5dc; border-radius: 8px; background: #f8f7f1; }
+.relationship-strand-editor label { min-width: 0; }
+.relationship-strand-editor input, .relationship-strand-editor select, .relationship-strand-editor textarea,
+.relationship-perspective-editor input, .relationship-perspective-editor select, .relationship-perspective-editor textarea,
+.relationship-editor-body input, .relationship-editor-body select, .relationship-editor-body textarea {
+  max-width: 100%; box-sizing: border-box; font: inherit;
+}
+.relationship-editor-body textarea { resize: vertical; }
+.relationship-editor-footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 9px; padding: 15px 22px; border-top: 1px solid #e2e2d8; background: #f6f5ef; }
+.relationship-history-panel { min-width: 0; }
+.relationship-history-panel h3, .relationship-history-panel h4 { font-family: Georgia, serif; font-weight: 500; }
+.relationship-history-panel article { overflow-wrap: anywhere; }
+.relationship-history-panel button { font-size: .82rem; }
+@media (max-width: 680px) {
+  .relationships-header { flex-direction: column; }
+  .relationships-header > button { width: 100%; }
+  .relationships-toolbar { grid-template-columns: 1fr; }
+  .relationship-editor-grid, .relationship-strand-editor { grid-template-columns: 1fr; }
+  .relationship-modal-backdrop { align-items: flex-start; padding: 8px; }
+  .relationship-editor { max-height: calc(100dvh - 16px); }
+  .relationship-editor-header, .relationship-editor-body { padding: 15px; }
+  .relationship-editor-footer { padding: 12px 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .relationships-workspace button { transition: none; }
