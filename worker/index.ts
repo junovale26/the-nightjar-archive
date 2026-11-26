@@ -1,4 +1,3 @@
-
 interface Env {
   DB: D1Database;
   MEDIA: R2Bucket;
@@ -516,6 +515,43 @@ async function listUniverses(
     status: "online",
     universes: result.results,
     total: result.results.length,
+  });
+}
+
+async function listPublicUniverses(env: Env): Promise<Response> {
+  const result = await env.DB.prepare(`
+    SELECT
+      ar.id,
+      ar.title,
+      ar.slug,
+      ar.summary,
+      u.category,
+      u.description,
+      u.sort_order
+    FROM archive_records ar
+    INNER JOIN universes u ON u.record_id = ar.id
+    WHERE ar.record_type = 'universe'
+      AND ar.status = 'published'
+      AND ar.visibility = 'public'
+    ORDER BY u.sort_order ASC, ar.title COLLATE NOCASE ASC
+  `).all<{
+    id: string;
+    title: string;
+    slug: string | null;
+    summary: string | null;
+    category: string | null;
+    description: string | null;
+    sort_order: number;
+  }>();
+
+  return Response.json({
+    status: "online",
+    universes: result.results,
+    total: result.results.length,
+  }, {
+    headers: {
+      "Cache-Control": "public, max-age=60, s-maxage=60",
+    },
   });
 }
 
@@ -2082,6 +2118,17 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
+    if (path === "/api/public/universes") {
+      if (request.method !== "GET") {
+        return jsonError("Method not allowed.", 405);
+      }
+      try {
+        return await listPublicUniverses(env);
+      } catch {
+        return jsonError("Could not retrieve public collections.", 500);
+      }
+    }
+
     let adminEmail: string | null = null;
 
     if (path.startsWith("/admin/api/")) {
@@ -2467,3 +2514,4 @@ export default {
     return new Response("Not found", { status: 404 });
   },
 };
+
