@@ -262,10 +262,10 @@ function App() {
             "There is nothing to write,
             <br />
             all you do is sit down at a typewriter and bleed."{" "}
-            <em>â Ernest Hemingway</em>
+            <em> - Ernest Hemingway</em>
           </h2>
           <p>
-            Write it. Shoot it. Publish it. Crochet it. SautÃ© it. Whatever.
+            Write it. Shoot it. Publish it. Crochet it. Saute it. Whatever.
             MAKE!
           </p>
         </section>
