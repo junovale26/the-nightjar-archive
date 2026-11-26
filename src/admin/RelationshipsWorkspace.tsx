@@ -144,12 +144,12 @@ export default function RelationshipsWorkspace() {
       setUniverses(nextUniverses);
       setCharacters(nextCharacters);
       const detailResults = await Promise.all(nextCharacters.map(async (character) => {
-        const id = character.record_id || character.id;
-        try {
-          const result = await request<{ character: Character }>(`/admin/api/characters/${encodeURIComponent(id)}`);
-          return result.character?.versions || [];
-        } catch { return []; }
-      }));
+  const id = character.record_id || character.id;
+  try {
+    const result = await request<{ versions: CharacterVersion[] }>(`/admin/api/characters/${encodeURIComponent(id)}`);
+    return result.versions || [];
+  } catch { return []; }
+}));
       const allVersions = detailResults.flat();
       setVersions(allVersions);
       const initialUniverse = nextUniverses[0]?.id || "";
