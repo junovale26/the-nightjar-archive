@@ -387,7 +387,6 @@ export default function RelationshipsWorkspace() {
 }
 
 
-import { useCallback, useEffect, useState } from "react";
 
 type HistoryStrand = {
   id?: string;
@@ -414,7 +413,7 @@ type HistoryEntry = {
   perspective_character_name?: string;
   other_character_name?: string;
 };
-type Draft = {
+type HistoryDraft = {
   strand_id: string;
   change_summary: string;
   date_precision: "exact" | "approximate" | "year" | "unknown";
@@ -422,7 +421,7 @@ type Draft = {
   related_record_id: string;
 };
 
-const blankDraft = (strandId = ""): Draft => ({
+const blankHistoryDraft = (strandId = ""): HistoryDraft => ({
   strand_id: strandId,
   change_summary: "",
   date_precision: "unknown",
@@ -443,9 +442,9 @@ function RelationshipHistoryPanel({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [draft, setDraft] = useState<Draft>(blankDraft());
+  const [draft, setDraft] = useState<HistoryDraft>(blankHistoryDraft());
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editDraft, setEditDraft] = useState<Draft>(blankDraft());
+  const [editDraft, setEditDraft] = useState<HistoryDraft>(blankHistoryDraft());
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -501,7 +500,7 @@ function RelationshipHistoryPanel({
           related_record_id: draft.related_record_id.trim() || null,
         }),
       });
-      setDraft(blankDraft());
+      setDraft(blankHistoryDraft());
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not add history entry.");
@@ -548,7 +547,7 @@ function RelationshipHistoryPanel({
   const inputStyle = { width: "100%", boxSizing: "border-box" as const, padding: "10px", border: "1px solid #c9c9c0", borderRadius: 6, background: "white", color: "#252820", font: "inherit" };
   const buttonStyle = { padding: "8px 12px", border: "1px solid #aeb5a5", borderRadius: 6, background: "#f5f4ec", color: "#30382d", cursor: "pointer", font: "inherit" };
 
-  function editorFields(value: Draft, setter: (next: Draft) => void, includeStrand: boolean) {
+  function editorFields(value: HistoryDraft, setter: (next: HistoryDraft) => void, includeStrand: boolean) {
     return <>
       {includeStrand && <label style={fieldStyle}><span>Relationship strand</span><select style={inputStyle} value={value.strand_id} onChange={(e) => setter({ ...value, strand_id: e.target.value })}>
         <option value="">Choose a strandâ¦</option>
@@ -556,7 +555,7 @@ function RelationshipHistoryPanel({
       </select></label>}
       <label style={fieldStyle}><span>What happened?</span><textarea style={inputStyle} rows={3} value={value.change_summary} onChange={(e) => setter({ ...value, change_summary: e.target.value })} placeholder="Describe the milestone or changeâ¦" /></label>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
-        <label style={fieldStyle}><span>Date precision</span><select style={inputStyle} value={value.date_precision} onChange={(e) => setter({ ...value, date_precision: e.target.value as Draft["date_precision"] })}>
+        <label style={fieldStyle}><span>Date precision</span><select style={inputStyle} value={value.date_precision} onChange={(e) => setter({ ...value, date_precision: e.target.value as HistoryDraft["date_precision"] })}>
           <option value="exact">Exact date</option><option value="approximate">Approximate</option><option value="year">Year only</option><option value="unknown">Unknown</option>
         </select></label>
         {value.date_precision !== "unknown" && <label style={fieldStyle}><span>Date / date description</span><input style={inputStyle} value={value.effective_date} onChange={(e) => setter({ ...value, effective_date: e.target.value })} placeholder="YYYY-MM-DD, circa 1899, spring 1899â¦" /></label>}
