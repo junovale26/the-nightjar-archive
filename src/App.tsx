@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import PublicCharacters from "./PublicCharacters";
 
 type Universe = {
   id: string;
@@ -60,10 +61,25 @@ function App() {
   const [loadingUniverses, setLoadingUniverses] = useState(true);
   const [universeError, setUniverseError] = useState(false);
 
-  const universeRoute = window.location.pathname.match(/^\/universes\/([^/]+)\/?$/);
-  const requestedUniverseSlug = universeRoute
+  const publicCharactersRoute = window.location.pathname.match(
+  /^\/universes\/([^/]+)\/characters(?:\/([^/]+))?\/?$/
+);
+
+const universeRoute = window.location.pathname.match(
+  /^\/universes\/([^/]+)\/?$/
+);
+
+const requestedUniverseSlug = publicCharactersRoute
+  ? decodeURIComponent(publicCharactersRoute[1])
+  : universeRoute
     ? decodeURIComponent(universeRoute[1])
     : null;
+
+const requestedCharacterSlug = publicCharactersRoute?.[2]
+  ? decodeURIComponent(publicCharactersRoute[2])
+  : null;
+
+const isCharactersRoute = Boolean(publicCharactersRoute);
   const currentUniverse = requestedUniverseSlug
     ? universes.find(
         (universe) => (universe.slug || universe.id) === requestedUniverseSlug
@@ -220,6 +236,8 @@ function App() {
               <div className="universe-return">
                 <a href="/#universes">{"\u2190"} Return to all universes</a>
               </div>
+                          </>
+            )}
             </>
           ) : (
             <section className="universe-unavailable">
