@@ -27,7 +27,9 @@ function App() {
     ? decodeURIComponent(universeRoute[1])
     : null;
   const currentUniverse = requestedUniverseSlug
-    ? universes.find((universe) => (universe.slug || universe.id) === requestedUniverseSlug)
+    ? universes.find(
+        (universe) => (universe.slug || universe.id) === requestedUniverseSlug
+      )
     : null;
 
   useEffect(() => {
@@ -61,29 +63,68 @@ function App() {
         <header className="site-header">
           <a className="wordmark" href="/">
             <span className="wordmark-symbol">N</span>
-            <span><strong>The Nightjar Archive</strong><small>A PRIVATE COLLECTION</small></span>
+            <span>
+              <strong>The Nightjar Archive</strong>
+              <small>A PRIVATE COLLECTION</small>
+            </span>
           </a>
-          <nav className="main-nav"><a href="/#universes">All universes</a><a href="/#collection">The Collection</a></nav>
-          <a className="header-link" href="/#universes">â Back to the archive</a>
+
+          <nav className="main-nav" aria-label="Main navigation">
+            <a href="/#universes">Universes</a>
+            <a href="/literature">Literature</a>
+            <a href="/gallery">Gallery</a>
+            <a href="/contact">Contact</a>
+          </nav>
+
+          <a className="header-link" href="/">
+            {"\u2190 Back to the archive"}
+          </a>
         </header>
+
         <main>
           <section className="universe-section">
             {loadingUniverses ? (
-              <p className="collection-message">Opening this collectionâ¦</p>
+              <p className="collection-message">Opening this collection{"\u2026"}</p>
             ) : currentUniverse ? (
               <>
                 <div className="section-heading">
-                  <div><span className="eyebrow">{currentUniverse.category || "THE COLLECTION"}</span><h2>{currentUniverse.title}<span>.</span></h2></div>
-                  <p>{currentUniverse.description || currentUniverse.summary || "A collection of characters, histories and stories."}</p>
+                  <div>
+                    <span className="eyebrow">
+                      {currentUniverse.category || "THE COLLECTION"}
+                    </span>
+                    <h2>
+                      {currentUniverse.title}
+                      <span>.</span>
+                    </h2>
+                  </div>
+                  <p>
+                    {currentUniverse.description ||
+                      currentUniverse.summary ||
+                      "A collection of characters, histories and stories."}
+                  </p>
                 </div>
-                <p className="collection-message">This collection is being assembled. Its characters, locations, stories and relationship web will appear here as those sections are brought online.</p>
+
+                <p className="collection-message">
+                  This collection is being assembled. Its characters, locations,
+                  stories and relationship web will appear here as those sections
+                  are brought online.
+                </p>
               </>
             ) : (
-              <p className="collection-message">{universeError ? "This collection could not be loaded." : "This collection is not available."}</p>
+              <p className="collection-message">
+                {universeError
+                  ? "This collection could not be loaded."
+                  : "This collection is not available."}
+              </p>
             )}
           </section>
         </main>
-        <footer className="site-footer"><span>THE NIGHTJAR ARCHIVE</span><span>A PRIVATE COLLECTION Â· A PUBLIC MUSEUM</span><span>MMXXVI</span></footer>
+
+        <footer className="site-footer">
+          <span>THE NIGHTJAR ARCHIVE</span>
+          <span>{"A PRIVATE COLLECTION \u00B7 A PUBLIC MUSEUM"}</span>
+          <span>MMXXVI</span>
+        </footer>
       </div>
     );
   }
@@ -99,26 +140,25 @@ function App() {
           </span>
         </a>
 
-        <nav className="main-nav">
-          <a href="#collection">The Collection</a>
+        <nav className="main-nav" aria-label="Main navigation">
           <a href="#universes">Universes</a>
-          <a href="#about">About</a>
+          <a href="/literature">Literature</a>
+          <a href="/gallery">Gallery</a>
+          <a href="/contact">Contact</a>
         </nav>
 
-        <a className="header-link" href="#collection">
-          Explore the archive â
+        <a className="header-link" href="#universes">
+          {"Explore the archive \u2197"}
         </a>
       </header>
 
       <main>
-        <section className="hero-banner">
-          <div className="hero-placeholder">
-            <span className="placeholder-symbol">â³</span>
-            <span className="placeholder-title">YOUR HEADER IMAGE</span>
-            <span className="placeholder-caption">
-              HOMEPAGE ARTWORK Â· REPLACE WHEN READY
-            </span>
-          </div>
+        <section className="hero-banner" aria-label="Homepage header artwork">
+          <div
+            className="hero-placeholder"
+            role="img"
+            aria-label="Space reserved for the archive's header artwork"
+          />
         </section>
 
         <section className="specimen-feature">
@@ -127,13 +167,13 @@ function App() {
               <span className="art-caption">SPECIMEN No. 001</span>
               <div className="art-orbit orbit-one" />
               <div className="art-orbit orbit-two" />
-              <div className="art-leaf leaf-one">â§</div>
-              <div className="art-leaf leaf-two">â§</div>
+              <div className="art-leaf leaf-one">{"\u2767"}</div>
+              <div className="art-leaf leaf-two">{"\u2767"}</div>
               <div className="art-center">
-                <span>â³</span>
+                <span>{"\u2733"}</span>
                 <small>THE ARCHIVE</small>
               </div>
-              <span className="art-bottom">COLLECTIONS · VOL. I</span>
+              <span className="art-bottom">COLLECTIONS {"\u00B7"} VOL. I</span>
             </div>
             <span className="art-side-note">A STUDY IN CREATION</span>
           </div>
@@ -141,9 +181,7 @@ function App() {
 
         <section className="intro-strip" id="about">
           <span>01 / THE ARCHIVE</span>
-          <p>
-            You never know enough about your characters
-          </p>
+          <p>You never know enough about your characters</p>
           <span>EST. MMXXVI</span>
         </section>
 
@@ -151,22 +189,27 @@ function App() {
           <div className="section-heading">
             <div>
               <span className="eyebrow">EXPLORE BY WORLD</span>
-              <h2>The collections<span>.</span></h2>
+              <h2>
+                The collections<span>.</span>
+              </h2>
             </div>
             <p>
-              What a strange thing to consider inaginging a world
-              into being with nothing but words, intention, and desire.
+              What a strange thing to consider, imagining a world into being
+              with nothing but words, intention, and desire.
             </p>
           </div>
 
           <div className="universe-grid">
             {loadingUniverses && (
-              <p className="collection-message">Gathering the collectionsâ¦</p>
+              <p className="collection-message">
+                Gathering the collections{"\u2026"}
+              </p>
             )}
 
             {!loadingUniverses && universeError && (
               <p className="collection-message">
-                The collections could not be loaded just now. Please try again shortly.
+                The collections could not be loaded just now. Please try again
+                shortly.
               </p>
             )}
 
@@ -176,32 +219,40 @@ function App() {
               </p>
             )}
 
-            {!loadingUniverses && !universeError && universes.map((universe, index) => {
-              const slug = universe.slug || universe.id;
-              const category = universe.category?.trim() || "COLLECTION";
-              const description = universe.description || universe.summary || "A collection of characters, histories and stories.";
+            {!loadingUniverses &&
+              !universeError &&
+              universes.map((universe, index) => {
+                const slug = universe.slug || universe.id;
+                const category = universe.category?.trim() || "COLLECTION";
+                const description =
+                  universe.description ||
+                  universe.summary ||
+                  "A collection of characters, histories and stories.";
 
-              return (
-                <article
-                  className={`universe-card ${categoryClass(universe.category)}`}
-                  key={universe.id}
-                >
-                  <div className="universe-art">
-                    <span>{String(index + 1).padStart(2, "0")}</span>
-                    <span className="universe-decoration">â³</span>
-                    <small>{category.toUpperCase()}</small>
-                  </div>
+                return (
+                  <article
+                    className={`universe-card ${categoryClass(universe.category)}`}
+                    key={universe.id}
+                  >
+                    <div className="universe-art">
+                      <span>{String(index + 1).padStart(2, "0")}</span>
+                      <span className="universe-decoration">{"\u2733"}</span>
+                      <small>{category.toUpperCase()}</small>
+                    </div>
 
-                  <div className="universe-details">
-                    <h3>{universe.title}</h3>
-                    <p>{description}</p>
-                    <a className="card-link" href={`/universes/${encodeURIComponent(slug)}`}>
-                      VIEW COLLECTION â
-                    </a>
-                  </div>
-                </article>
-              );
-            })}
+                    <div className="universe-details">
+                      <h3>{universe.title}</h3>
+                      <p>{description}</p>
+                      <a
+                        className="card-link"
+                        href={`/universes/${encodeURIComponent(slug)}`}
+                      >
+                        {"VIEW COLLECTION \u2197"}
+                      </a>
+                    </div>
+                  </article>
+                );
+              })}
           </div>
         </section>
 
@@ -210,19 +261,20 @@ function App() {
           <h2>
             "There is nothing to write,
             <br />
-            all you do is sit down at a typewriter and bleed." <em> — Ernest Hemmingway</em>
+            all you do is sit down at a typewriter and bleed."{" "}
+            <em>â Ernest Hemingway</em>
           </h2>
           <p>
-            Write it. Shoot it. Publish it. Crochet it. Sauté it.
-            Whatever. MAKE! 
+            Write it. Shoot it. Publish it. Crochet it. SautÃ© it. Whatever.
+            MAKE!
           </p>
         </section>
       </main>
 
       <footer className="site-footer">
         <span>THE NIGHTJAR ARCHIVE</span>
-        <span>A PRIVATE COLLECTION Â· A PUBLIC MUSEUM</span>
-        <span>est. MMXXVI</span>
+        <span>{"A PRIVATE COLLECTION \u00B7 A PUBLIC MUSEUM"}</span>
+        <span>EST. MMXXVI</span>
       </footer>
     </div>
   );
