@@ -1,33 +1,97 @@
+import { useEffect, useState } from "react";
 
-const universes = [
-  {
-    number: "01",
-    name: "The American Frontier",
-    description: "Outlaws, old worlds and lives beyond the law.",
-    category: "WESTERN",
-    className: "frontier",
-  },
-  {
-    number: "02",
-    name: "Modern Worlds",
-    description: "Different lives, familiar places and new possibilities.",
-    category: "CONTEMPORARY",
-    className: "modern",
-  },
-  {
-    number: "03",
-    name: "Other Realms",
-    description: "Worlds that exist somewhere beyond the ordinary.",
-    category: "MISCELLANEOUS",
-    className: "other",
-  },
-];
+type Universe = {
+  id: string;
+  title: string;
+  slug: string | null;
+  summary: string | null;
+  category: string | null;
+  description: string | null;
+  sort_order: number;
+};
+
+const categoryClass = (category: string | null) => {
+  const value = (category ?? "other").toLowerCase();
+  if (value.includes("western") || value.includes("frontier")) return "frontier";
+  if (value.includes("modern") || value.includes("contemporary")) return "modern";
+  return "other";
+};
 
 function App() {
+  const [universes, setUniverses] = useState<Universe[]>([]);
+  const [loadingUniverses, setLoadingUniverses] = useState(true);
+  const [universeError, setUniverseError] = useState(false);
+
+  const universeRoute = window.location.pathname.match(/^\/universes\/([^/]+)\/?$/);
+  const requestedUniverseSlug = universeRoute
+    ? decodeURIComponent(universeRoute[1])
+    : null;
+  const currentUniverse = requestedUniverseSlug
+    ? universes.find((universe) => (universe.slug || universe.id) === requestedUniverseSlug)
+    : null;
+
+  useEffect(() => {
+    let active = true;
+
+    fetch("/api/public/universes")
+      .then((response) => {
+        if (!response.ok) throw new Error("Could not load collections.");
+        return response.json();
+      })
+      .then((data: { universes?: Universe[] }) => {
+        if (!active) return;
+        setUniverses(Array.isArray(data.universes) ? data.universes : []);
+        setUniverseError(false);
+      })
+      .catch(() => {
+        if (active) setUniverseError(true);
+      })
+      .finally(() => {
+        if (active) setLoadingUniverses(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (requestedUniverseSlug) {
+    return (
+      <div className="site-shell">
+        <header className="site-header">
+          <a className="wordmark" href="/">
+            <span className="wordmark-symbol">N</span>
+            <span><strong>The Nightjar Archive</strong><small>A PRIVATE COLLECTION</small></span>
+          </a>
+          <nav className="main-nav"><a href="/#universes">All universes</a><a href="/#collection">The Collection</a></nav>
+          <a className="header-link" href="/#universes">â Back to the archive</a>
+        </header>
+        <main>
+          <section className="universe-section">
+            {loadingUniverses ? (
+              <p className="collection-message">Opening this collectionâ¦</p>
+            ) : currentUniverse ? (
+              <>
+                <div className="section-heading">
+                  <div><span className="eyebrow">{currentUniverse.category || "THE COLLECTION"}</span><h2>{currentUniverse.title}<span>.</span></h2></div>
+                  <p>{currentUniverse.description || currentUniverse.summary || "A collection of characters, histories and stories."}</p>
+                </div>
+                <p className="collection-message">This collection is being assembled. Its characters, locations, stories and relationship web will appear here as those sections are brought online.</p>
+              </>
+            ) : (
+              <p className="collection-message">{universeError ? "This collection could not be loaded." : "This collection is not available."}</p>
+            )}
+          </section>
+        </main>
+        <footer className="site-footer"><span>THE NIGHTJAR ARCHIVE</span><span>A PRIVATE COLLECTION Â· A PUBLIC MUSEUM</span><span>MMXXVI</span></footer>
+      </div>
+    );
+  }
+
   return (
     <div className="site-shell">
       <header className="site-header">
-        <a className="wordmark" href="#">
+        <a className="wordmark" href="/">
           <span className="wordmark-symbol">N</span>
           <span>
             <strong>The Nightjar Archive</strong>
@@ -42,19 +106,17 @@ function App() {
         </nav>
 
         <a className="header-link" href="#collection">
-          Explore the archive ↗
+          Explore the archive â
         </a>
       </header>
 
       <main>
         <section className="hero-banner">
           <div className="hero-placeholder">
-            <span className="placeholder-symbol">✳</span>
-            <span className="placeholder-title">
-              YOUR HEADER IMAGE
-            </span>
+            <span className="placeholder-symbol">â³</span>
+            <span className="placeholder-title">YOUR HEADER IMAGE</span>
             <span className="placeholder-caption">
-              HOMEPAGE ARTWORK · REPLACE WHEN READY
+              HOMEPAGE ARTWORK Â· REPLACE WHEN READY
             </span>
           </div>
         </section>
@@ -65,13 +127,13 @@ function App() {
               <span className="art-caption">SPECIMEN No. 001</span>
               <div className="art-orbit orbit-one" />
               <div className="art-orbit orbit-two" />
-              <div className="art-leaf leaf-one">❧</div>
-              <div className="art-leaf leaf-two">❧</div>
+              <div className="art-leaf leaf-one">â§</div>
+              <div className="art-leaf leaf-two">â§</div>
               <div className="art-center">
-                <span>✳</span>
+                <span>â³</span>
                 <small>THE ARCHIVE</small>
               </div>
-              <span className="art-bottom">COLLECTED STORIES · VOL. I</span>
+              <span className="art-bottom">COLLECTED STORIES Â· VOL. I</span>
             </div>
             <span className="art-side-note">A STUDY IN IMAGINED WORLDS</span>
           </div>
@@ -99,24 +161,48 @@ function App() {
           </div>
 
           <div className="universe-grid">
-            {universes.map((universe) => (
-              <article
-                className={`universe-card ${universe.className}`}
-                key={universe.number}
-              >
-                <div className="universe-art">
-                  <span>{universe.number}</span>
-                  <span className="universe-decoration">✳</span>
-                  <small>{universe.category}</small>
-                </div>
+            {loadingUniverses && (
+              <p className="collection-message">Gathering the collectionsâ¦</p>
+            )}
 
-                <div className="universe-details">
-                  <h3>{universe.name}</h3>
-                  <p>{universe.description}</p>
-                  <span className="card-link">VIEW COLLECTION ↗</span>
-                </div>
-              </article>
-            ))}
+            {!loadingUniverses && universeError && (
+              <p className="collection-message">
+                The collections could not be loaded just now. Please try again shortly.
+              </p>
+            )}
+
+            {!loadingUniverses && !universeError && universes.length === 0 && (
+              <p className="collection-message">
+                No public collections have been published yet.
+              </p>
+            )}
+
+            {!loadingUniverses && !universeError && universes.map((universe, index) => {
+              const slug = universe.slug || universe.id;
+              const category = universe.category?.trim() || "COLLECTION";
+              const description = universe.description || universe.summary || "A collection of characters, histories and stories.";
+
+              return (
+                <article
+                  className={`universe-card ${categoryClass(universe.category)}`}
+                  key={universe.id}
+                >
+                  <div className="universe-art">
+                    <span>{String(index + 1).padStart(2, "0")}</span>
+                    <span className="universe-decoration">â³</span>
+                    <small>{category.toUpperCase()}</small>
+                  </div>
+
+                  <div className="universe-details">
+                    <h3>{universe.title}</h3>
+                    <p>{description}</p>
+                    <a className="card-link" href={`/universes/${encodeURIComponent(slug)}`}>
+                      VIEW COLLECTION â
+                    </a>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </section>
 
@@ -136,7 +222,7 @@ function App() {
 
       <footer className="site-footer">
         <span>THE NIGHTJAR ARCHIVE</span>
-        <span>A PRIVATE COLLECTION · A PUBLIC MUSEUM</span>
+        <span>A PRIVATE COLLECTION Â· A PUBLIC MUSEUM</span>
         <span>MMXXVI</span>
       </footer>
     </div>
