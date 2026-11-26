@@ -56,11 +56,14 @@ type VersionForm = {
   summary: string;
   biography: string;
   appearance: string;
+  profile_picture_url: string;
   continuity_notes: string;
   status: RecordStatus;
   visibility: Visibility;
   is_primary: boolean;
 };
+
+type AppearanceData = Record<string, unknown>;
 
 const emptyCharacter: CharacterForm = {
   canonical_name: "",
@@ -77,6 +80,7 @@ const emptyVersion: VersionForm = {
   summary: "",
   biography: "",
   appearance: "",
+  profile_picture_url: "",
   continuity_notes: "",
   status: "draft",
   visibility: "private",
@@ -97,15 +101,58 @@ function parseAliases(value: string): string[] {
     .filter(Boolean);
 }
 
+function appearanceObject(value: string): AppearanceData {
+  try {
+    const parsed: unknown = JSON.parse(value || "{}");
+
+    if (
+      parsed !== null &&
+      typeof parsed === "object" &&
+      !Array.isArray(parsed)
+    ) {
+      return parsed as AppearanceData;
+    }
+
+    return {};
+  } catch {
+    return {};
+  }
+}
+
 function appearanceText(value: string): string {
   try {
     const parsed = JSON.parse(value);
+
     if (typeof parsed?.description === "string") {
       return parsed.description;
     }
+
     return value === "{}" ? "" : JSON.stringify(parsed, null, 2);
   } catch {
     return "";
+  }
+}
+
+function profilePictureUrl(value: string): string {
+  const appearance = appearanceObject(value);
+
+  const primary = appearance.profile_picture_url;
+  const legacy = appearance.profilePictureUrl;
+
+  if (typeof primary === "string") return primary;
+  if (typeof legacy === "string") return legacy;
+
+  return "";
+}
+
+function isValidImageUrl(value: string): boolean {
+  if (!value.trim()) return true;
+
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
   }
 }
 
@@ -129,6 +176,9 @@ export default function CharactersWorkspace() {
     useState<CharacterForm>(emptyCharacter);
   const [versionForm, setVersionForm] =
     useState<VersionForm>(emptyVersion);
+
+  const [appearanceMetadata, setAppearanceMetadata] =
+    useState<AppearanceData>({});
 
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
@@ -205,6 +255,7 @@ export default function CharactersWorkspace() {
     setEditingCharacter(null);
     setVersions([]);
     setSelectedVersionId("");
+    setAppearanceMetadata({});
     setFormError("");
   }
 
@@ -214,6 +265,7 @@ export default function CharactersWorkspace() {
     setSelectedVersionId("");
     setCharacterForm(emptyCharacter);
     setVersionForm(emptyVersion);
+    setAppearanceMetadata({});
     setFormError("");
     setMessage("");
     setEditorOpen(true);
@@ -227,6 +279,7 @@ export default function CharactersWorkspace() {
     setSelectedVersionId("");
     setVersions([]);
     setVersionForm(emptyVersion);
+    setAppearanceMetadata({});
 
     try {
       const response = await fetch(
@@ -275,13 +328,18 @@ export default function CharactersWorkspace() {
   }
 
   function selectVersion(version: CharacterVersion) {
+    const appearance = appearanceObject(version.appearance_json || "{}");
+
     setSelectedVersionId(version.id);
+    setAppearanceMetadata(appearance);
+
     setVersionForm({
       universe_id: version.universe_id,
       version_name: version.version_name || "",
       summary: version.summary || "",
       biography: version.biography || "",
       appearance: appearanceText(version.appearance_json || "{}"),
+      profile_picture_url: profilePictureUrl(version.appearance_json || "{}"),
       continuity_notes: version.continuity_notes || "",
       status: version.status || "draft",
       visibility: version.visibility || "private",
@@ -292,6 +350,7 @@ export default function CharactersWorkspace() {
   function startNewVersion() {
     setSelectedVersionId("");
     setVersionForm(emptyVersion);
+    setAppearanceMetadata({});
     setFormError("");
   }
 
@@ -330,6 +389,14 @@ export default function CharactersWorkspace() {
       return;
     }
 
+    if (
+      hasVersion &&
+      !isValidImageUrl(versionForm.profile_picture_url)
+    ) {
+      setFormError("The primary portrait must use a valid HTTP or HTTPS image URL.");
+      return;
+    }
+
     setSaving(true);
 
     const characterPayload = {
@@ -341,14 +408,28 @@ export default function CharactersWorkspace() {
       visibility: characterForm.visibility,
     };
 
+    const updatedAppearance: AppearanceData = {
+      ...appearanceMetadata,
+      description: versionForm.appearance,
+    };
+
+    const portraitUrl = versionForm.profile_picture_url.trim();
+
+    if (portraitUrl) {
+      updatedAppearance.profile_picture_url = portraitUrl;
+    } else {
+      delete updatedAppearance.profile_picture_url;
+    }
+
+    // Remove the old alternative spelling so there is one consistent field.
+    delete updatedAppearance.profilePictureUrl;
+
     const versionPayload = {
       universe_id: versionForm.universe_id,
       version_name: versionForm.version_name.trim(),
       summary: versionForm.summary.trim(),
       biography: versionForm.biography,
-      appearance: {
-        description: versionForm.appearance,
-      },
+      appearance: updatedAppearance,
       dossier_settings: {},
       continuity_notes: versionForm.continuity_notes,
       status: versionForm.status,
@@ -433,6 +514,7 @@ export default function CharactersWorkspace() {
 
       setEditorOpen(false);
       setEditingCharacter(null);
+      setAppearanceMetadata({});
       setMessage(
         createdNewCharacter
           ? "Your character has been created."
@@ -820,6 +902,45 @@ export default function CharactersWorkspace() {
                   />
                 </label>
 
+                <div className="characters-portrait-field">
+                  <label className="universe-field">
+                    <span>Primary portrait</span>
+                    <input
+                      type="url"
+                      inputMode="url"
+                      value={versionForm.profile_picture_url}
+                      onChange={(event) => setVersionForm((current) => ({
+                        ...current,
+                        profile_picture_url: event.target.value,
+                      }))}
+                      placeholder="https://example.com/character-portrait.jpg"
+                    />
+                    <small>
+                      This image represents this character in this universe.
+                      It will eventually be reused across their dossier,
+                      relationship web and timeline appearances.
+                    </small>
+                  </label>
+
+                  {versionForm.profile_picture_url.trim() && (
+                    <div className="characters-portrait-preview">
+                      <img
+                        src={versionForm.profile_picture_url.trim()}
+                        alt={`Primary portrait preview for ${characterForm.canonical_name || "this character"}`}
+                        loading="lazy"
+                      />
+                      <span>Primary portrait preview</span>
+                    </div>
+                  )}
+
+                  {!versionForm.profile_picture_url.trim() && (
+                    <div className="characters-portrait-empty">
+                      <span aria-hidden="true">♙</span>
+                      <span>No primary portrait selected</span>
+                    </div>
+                  )}
+                </div>
+
                 <label className="universe-field">
                   <span>Continuity notes</span>
                   <textarea
@@ -909,3 +1030,4 @@ export default function CharactersWorkspace() {
     </section>
   );
 }
+
