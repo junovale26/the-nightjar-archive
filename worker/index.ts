@@ -1,3 +1,5 @@
+import { listPublicRelationships } from "./routes/publicRelationships";
+
 interface Env {
   DB: D1Database;
   MEDIA: R2Bucket;
@@ -2354,6 +2356,30 @@ if (publicCharactersMatch) {
     return await listPublicCharacters(env, universeSlug);
   } catch {
     return jsonError("Could not retrieve the public characters.", 500);
+  }
+}
+
+const publicRelationshipsMatch = path.match(
+  /^\/api\/public\/universes\/([^/]+)\/relationships\/?$/,
+);
+
+if (publicRelationshipsMatch) {
+  if (request.method !== "GET") {
+    return jsonError("Method not allowed.", 405);
+  }
+
+  let universeSlug: string;
+
+  try {
+    universeSlug = decodeURIComponent(publicRelationshipsMatch[1]);
+  } catch {
+    return jsonError("Invalid collection address.", 400);
+  }
+
+  try {
+    return await listPublicRelationships(env, universeSlug);
+  } catch {
+    return jsonError("Could not retrieve the public relationships.", 500);
   }
 }
 
