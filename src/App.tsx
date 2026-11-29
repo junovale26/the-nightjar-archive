@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from "react";
 import PublicRelationships from "./PublicRelationships";
+import PublicCharacters from "./PublicCharacters";
 
 type Universe = {
   id: string;
@@ -62,9 +63,22 @@ function App() {
   const [loadingUniverses, setLoadingUniverses] = useState(true);
   const [universeError, setUniverseError] = useState(false);
 
-  const universeRoute = window.location.pathname.match(/^\/universes\/([^/]+)\/?$/);
-  const requestedUniverseSlug = universeRoute
-    ? decodeURIComponent(universeRoute[1])
+  const pathname = window.location.pathname;
+
+  const characterRoute = pathname.match(
+    /^\/universes\/([^/]+)\/characters(?:\/([^/]+))?\/?$/
+  );
+
+  const universeRoute = pathname.match(/^\/universes\/([^/]+)\/?$/);
+
+  const requestedUniverseSlug = characterRoute
+    ? decodeURIComponent(characterRoute[1])
+    : universeRoute
+      ? decodeURIComponent(universeRoute[1])
+      : null;
+
+  const requestedCharacterSlug = characterRoute?.[2]
+    ? decodeURIComponent(characterRoute[2])
     : null;
 
   const currentUniverse = requestedUniverseSlug
@@ -131,133 +145,172 @@ function App() {
               <p>Opening this collection{"\u2026"}</p>
             </div>
           ) : currentUniverse ? (
-            <>
-              <section className="universe-masthead">
-                <div className="universe-masthead-inner">
-                  <span className="universe-kicker">
-                    {currentUniverse.category || "A COLLECTION OF IMAGINED WORLDS"}
+            characterRoute ? (
+              <>
+                <section className="universe-masthead">
+                  <div className="universe-masthead-inner">
+                    <span className="universe-kicker">
+                      {currentUniverse.category || "A COLLECTION OF IMAGINED WORLDS"}
+                    </span>
+                    <h1>{currentUniverse.title}</h1>
+                    <span className="universe-masthead-rule" />
+                    <p>THE PEOPLE WITHIN THIS WORLD</p>
+                  </div>
+                  <span className="universe-masthead-index">
+                    THE NIGHTJAR ARCHIVE&nbsp; / &nbsp;CHARACTERS
                   </span>
-                  <h1>{currentUniverse.title}</h1>
-                  <span className="universe-masthead-rule" />
-                  <p>AN ARCHIVE WITHIN THE ARCHIVE</p>
-                </div>
-                <span className="universe-masthead-index">THE NIGHTJAR ARCHIVE&nbsp; / &nbsp;COLLECTION</span>
-              </section>
+                </section>
 
-              <nav className="universe-local-nav" aria-label="Explore this universe">
-                {universeSections.map((section) => (
-                  <a key={section.id} href={`#${section.id}`}>
-                    {section.title}
+                <nav className="universe-local-nav" aria-label="Explore this universe">
+                  <a href={`/universes/${encodeURIComponent(currentUniverse.slug || currentUniverse.id)}`}>
+                    Overview
                   </a>
-                ))}
-              </nav>
+                  <a href="#characters">Characters</a>
+                  <a href={`/universes/${encodeURIComponent(currentUniverse.slug || currentUniverse.id)}#relationships`}>
+                    Relationships
+                  </a>
+                </nav>
 
-              <section className="universe-artwork-area">
-                <div className="universe-artwork-placeholder">
-                  <span className="artwork-corner artwork-corner-top">â³</span>
-                  <span className="artwork-placeholder-label">A VISUAL INTRODUCTION</span>
-                  <span className="artwork-placeholder-title">{currentUniverse.title}</span>
-                  <span className="artwork-placeholder-note">UNIVERSE HEADER ARTWORK</span>
-                  <span className="artwork-corner artwork-corner-bottom">â³</span>
-                </div>
-                <p className="universe-artwork-caption">
-                  A collected impression of the world within.
-                </p>
-              </section>
-
-              <section className="universe-introduction">
-                <div className="universe-introduction-heading">
-                  <span className="eyebrow">AN INTRODUCTION</span>
-                  <span className="universe-section-number">I</span>
-                </div>
-                <div className="universe-description">
-                  <h2>About this universe</h2>
-                  <p>
-                    {currentUniverse.description ||
-                      currentUniverse.summary ||
-                      "Every world begins somewhere. This is the place for its history, atmosphere, ideas and the things worth knowing before you wander further."}
-                  </p>
-                  <span className="universe-description-divider" />
-                  <span className="universe-description-foot">
-                    {currentUniverse.category || "A NIGHTJAR ARCHIVE COLLECTION"}
-                  </span>
-                </div>
-              </section>
-
-              <section className="universe-explore">
-                <div className="universe-explore-heading">
-                  <div>
-                    <span className="eyebrow">THE COLLECTION INDEX</span>
-                    <h2>Explore this world<span>.</span></h2>
-                  </div>
-                  <p>
-                    Follow a thread through its people, connections, histories
-                    and stories.
-                  </p>
-                </div>
-
-                <div className="universe-section-grid">
-                  {universeSections.map((section) => (
-                    <article
-                      className="universe-section-card"
-                      id={section.id === "relationships" ? undefined : section.id}
-                      key={section.id}
-                    >
-                      <div className="universe-section-card-top">
-                        <span>{section.number} / COLLECTION</span>
-                        <span className="universe-card-flourish">{"\u2767"}</span>
-                      </div>
-                      <div>
-                        <span className="universe-section-subtitle">{section.subtitle}</span>
-                        <h3>{section.title}</h3>
-                        <p>{section.description}</p>
-                      </div>
-
-                      {section.id === "characters" ? (
-                        <a
-                          className="universe-section-card-bottom universe-section-card-link"
-                          href={`/universes/${encodeURIComponent(currentUniverse.slug || currentUniverse.id)}/characters`}
-                        >
-                          EXPLORE CHARACTERS ↗
-                        </a>
-                      ) : section.id === "relationships" ? (
-                        <a
-                          className="universe-section-card-bottom universe-section-card-link"
-                          href="#relationships"
-                        >
-                          EXPLORE RELATIONSHIPS ↗
-                        </a>
-                      ) : (
-                        <span className="universe-section-card-bottom">
-                          CONTENT WILL APPEAR HERE
-                        </span>
-                      )}
-                    </article>
-                  ))}
-                </div>
-              </section>
-
-              <section className="universe-relationships" id="relationships">
-                <div className="universe-explore-heading">
-                  <div>
-                    <span className="eyebrow">THE CONNECTIONS INDEX</span>
-                    <h2>People &amp; relationships<span>.</span></h2>
-                  </div>
-                  <p>
-                    A map of the connections, loyalties, affections and histories
-                    that bind this world together.
-                  </p>
-                </div>
-
-                <PublicRelationships
-                  universeSlug={currentUniverse.slug || currentUniverse.id}
+                <PublicCharacters
+                  universe={currentUniverse}
+                  characterSlug={requestedCharacterSlug}
                 />
-              </section>
 
-              <div className="universe-return">
-                <a href="/#universes">{"\u2190"} Return to all universes</a>
-              </div>
-            </>
+                <div className="universe-return">
+                  <a href={`/universes/${encodeURIComponent(currentUniverse.slug || currentUniverse.id)}`}>
+                    {"\u2190"} Return to {currentUniverse.title}
+                  </a>
+                </div>
+              </>
+            ) : (
+              <>
+                <section className="universe-masthead">
+                  <div className="universe-masthead-inner">
+                    <span className="universe-kicker">
+                      {currentUniverse.category || "A COLLECTION OF IMAGINED WORLDS"}
+                    </span>
+                    <h1>{currentUniverse.title}</h1>
+                    <span className="universe-masthead-rule" />
+                    <p>AN ARCHIVE WITHIN THE ARCHIVE</p>
+                  </div>
+                  <span className="universe-masthead-index">THE NIGHTJAR ARCHIVE&nbsp; / &nbsp;COLLECTION</span>
+                </section>
+
+                <nav className="universe-local-nav" aria-label="Explore this universe">
+                  {universeSections.map((section) => (
+                    <a key={section.id} href={`#${section.id}`}>
+                      {section.title}
+                    </a>
+                  ))}
+                </nav>
+
+                <section className="universe-artwork-area">
+                  <div className="universe-artwork-placeholder">
+                    <span className="artwork-corner artwork-corner-top">â³</span>
+                    <span className="artwork-placeholder-label">A VISUAL INTRODUCTION</span>
+                    <span className="artwork-placeholder-title">{currentUniverse.title}</span>
+                    <span className="artwork-placeholder-note">UNIVERSE HEADER ARTWORK</span>
+                    <span className="artwork-corner artwork-corner-bottom">â³</span>
+                  </div>
+                  <p className="universe-artwork-caption">
+                    A collected impression of the world within.
+                  </p>
+                </section>
+
+                <section className="universe-introduction">
+                  <div className="universe-introduction-heading">
+                    <span className="eyebrow">AN INTRODUCTION</span>
+                    <span className="universe-section-number">I</span>
+                  </div>
+                  <div className="universe-description">
+                    <h2>About this universe</h2>
+                    <p>
+                      {currentUniverse.description ||
+                        currentUniverse.summary ||
+                        "Every world begins somewhere. This is the place for its history, atmosphere, ideas and the things worth knowing before you wander further."}
+                    </p>
+                    <span className="universe-description-divider" />
+                    <span className="universe-description-foot">
+                      {currentUniverse.category || "A NIGHTJAR ARCHIVE COLLECTION"}
+                    </span>
+                  </div>
+                </section>
+
+                <section className="universe-explore">
+                  <div className="universe-explore-heading">
+                    <div>
+                      <span className="eyebrow">THE COLLECTION INDEX</span>
+                      <h2>Explore this world<span>.</span></h2>
+                    </div>
+                    <p>
+                      Follow a thread through its people, connections, histories
+                      and stories.
+                    </p>
+                  </div>
+
+                  <div className="universe-section-grid">
+                    {universeSections.map((section) => (
+                      <article
+                        className="universe-section-card"
+                        id={section.id === "relationships" ? undefined : section.id}
+                        key={section.id}
+                      >
+                        <div className="universe-section-card-top">
+                          <span>{section.number} / COLLECTION</span>
+                          <span className="universe-card-flourish">{"\u2767"}</span>
+                        </div>
+                        <div>
+                          <span className="universe-section-subtitle">{section.subtitle}</span>
+                          <h3>{section.title}</h3>
+                          <p>{section.description}</p>
+                        </div>
+
+                        {section.id === "characters" ? (
+                          <a
+                            className="universe-section-card-bottom universe-section-card-link"
+                            href={`/universes/${encodeURIComponent(currentUniverse.slug || currentUniverse.id)}/characters`}
+                          >
+                            EXPLORE CHARACTERS ↗
+                          </a>
+                        ) : section.id === "relationships" ? (
+                          <a
+                            className="universe-section-card-bottom universe-section-card-link"
+                            href="#relationships"
+                          >
+                            EXPLORE RELATIONSHIPS ↗
+                          </a>
+                        ) : (
+                          <span className="universe-section-card-bottom">
+                            CONTENT WILL APPEAR HERE
+                          </span>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                </section>
+
+                <section className="universe-relationships" id="relationships">
+                  <div className="universe-explore-heading">
+                    <div>
+                      <span className="eyebrow">THE CONNECTIONS INDEX</span>
+                      <h2>People &amp; relationships<span>.</span></h2>
+                    </div>
+                    <p>
+                      A map of the connections, loyalties, affections and histories
+                      that bind this world together.
+                    </p>
+                  </div>
+
+                  <PublicRelationships
+                    universeSlug={currentUniverse.slug || currentUniverse.id}
+                  />
+                </section>
+
+                <div className="universe-return">
+                  <a href="/#universes">{"\u2190"} Return to all universes</a>
+                </div>
+              </>
+            )
           ) : (
             <section className="universe-unavailable">
               <span className="eyebrow">COLLECTION NOT FOUND</span>
