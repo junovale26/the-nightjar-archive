@@ -1,10 +1,29 @@
-aW1wb3J0IHsgbGlzdFB1YmxpY1JlbGF0aW9uc2hpcHMgfSBmcm9tICIuL3Jv
-dXRlcy9wdWJsaWNSZWxhdGlvbnNoaXBzIjsKCmludGVyZmFjZSBFbnYgewog
-IERCOiBEMURhdGFiYXNlOwogIE1FRElBOiBSMkJ1Y2tldDsKICBCQUNLVVBT
-OiBSMkJ1Y2tldDsKfQoKY29uc3QgQUNDRVNTX0lTU1VFUiA9CiAgImh0dHBz
-Oi8vdGlueS1zaWxlbmNlLTdiZmUuY2xvdWRmbGFyZWFjY2Vzcy5jb20iOwoK
-Y29uc3QgQUNDRVNTX0FVRElFTkNFID0KICAiZWYzNTI3YzJhYTU4MGI2Njk2
-MjUwMWE5YjNhYTBiODQxZmYwMjQ5ZDA5MjU0NDIxNzJhNjY1YTk5ZTNiNTQ5
-YSI7CgppbnRlcmZhY2UgQWNjZXNzSndrIGV4dGVuZHMgSnNvbldlYktleSB7
-CiAga2lkPzogc3RyaW5nOwp9CgppbnRlcmZhY2UgQWNjZXNzSndrcyB7CiAg
-a2V5czogQWNjZXNzSndrW107Cn0KCmludGVyZmFjZSBBY2Nlc3NDbGFpbXMgewogIGlzcz86IHN0cmluZzsKICBhdWQ/OiBzdHJpbmcgfCBzdHJpbmdbXTsKICBleHA/OiBudW1iZXI7CiAgbmJmPzogbnVtYmVyOwogIGVtYWlsPzogc3RyaW5nOwp9CgppbnRlcmZhY2UgVW5pdmVyc2VSZWNvcmQgewogIGlkOiBzdHJpbmc7CiAgcmVjb3JkX3R5cGU6IHN0cmluZzsKICB0aXRsZTogc3RyaW5nOwogIHNsdWc6IHN0cmluZyB8IG51bGw7CiAgc3RhdHVzOiBzdHJpbmc7CiAgdmlzaWJpbGl0eTogc3RyaW5nOwogIHN1bW1hcnk6IHN0cmluZyB8IG51bGw7CiAgY3JlYXRlZF9hdDogc3RyaW5nOwogIHVwZGF0ZWRfYXQ6IHN0cmluZzsKICBwdWJsaXNoZWRfYXQ6IHN0cmluZyB8IG51bGw7CiAgYXJjaGl2ZWRfYXQ6IHN0cmluZyB8IG51bGw7CiAgY2F0ZWdvcnk6IHN0cmluZyB8IG51bGw7CiAgZGVzY3JpcHRpb246IHN0cmluZyB8IG51bGw7CiAgc29ydF9vcmRlcjogbnVtYmVyOwogIHRoZW1lX2tleTogc3RyaW5nIHwgbnVsbDsKICBzZXR0aW5nc19qc29uOiBzdHJpbmc7Cn0K
+import { listPublicRelationships } from "./routes/publicRelationships";
+
+interface Env {
+  DB: D1Database;
+  MEDIA: R2Bucket;
+  BACKUPS: R2Bucket;
+}
+
+const ACCESS_ISSUER =
+  "https://tiny-silence-7bfe.cloudflareaccess.com";
+
+const ACCESS_AUDIENCE =
+  "ef3527c2aa580b66962501a9b3aa0b841ff0249d0925442172a665a99e3b549a";
+
+interface AccessJwk extends JsonWebKey {
+  kid?: string;
+}
+
+interface AccessJwks {
+  keys: AccessJwk[];
+}
+
+interface AccessClaims {
+  iss?: string;
+  aud?: string | string[];
+  exp?: number;
+  nbf?: number;
+  email?: string;
+}
