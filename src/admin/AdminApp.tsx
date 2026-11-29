@@ -4,6 +4,7 @@ import "./admin.css";
 import "./universes.css";
 import CharactersWorkspace from "./CharactersWorkspace";
 import RelationshipsWorkspace from "./RelationshipsWorkspace";
+import MediaWorkspace from "./MediaWorkspace";
 
 const navigation = [
   { id: "overview", label: "Overview", icon: "⌂" },
@@ -729,10 +730,13 @@ function AdminApp() {
 
           {activeSection === "relationships" && <RelationshipsWorkspace />}
 
+          {activeSection === "media" && <MediaWorkspace />}
+
           {activeSection !== "overview" &&
             activeSection !== "universes" &&
             activeSection !== "characters" &&
-            activeSection !== "relationships" && (
+            activeSection !== "relationships" &&
+            activeSection !== "media" && (
               <header className="admin-page-heading">
                 <span className="admin-eyebrow">CURATOR WORKSPACE</span>
                 <h1>{activeItem?.label}</h1>
