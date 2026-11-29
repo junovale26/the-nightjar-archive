@@ -1,5 +1,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { FormEvent } from "react";
 import "./media.css";
 
 type AssetType = "image" | "audio" | "video" | "document" | "other";
