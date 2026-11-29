@@ -86,6 +86,225 @@ function safeJsonArray(value: string): string[] {
   }
 }
 
+
+interface MediaAssociation {
+  id: string;
+  asset_id: string;
+  record_id: string;
+  association_type: string;
+  display_name: string | null;
+  caption: string | null;
+  alt_text: string | null;
+  focal_x: number | null;
+  focal_y: number | null;
+  sort_order: number;
+  visibility: string;
+  is_spoiler: number;
+  created_at: string;
+  original_filename: string;
+  asset_display_name: string | null;
+  mime_type: string;
+  width: number | null;
+  height: number | null;
+  asset_visibility: string;
+}
+
+async function listMediaAssociations(
+  request: Request,
+  env: MediaEnv,
+): Promise<Response> {
+  const url = new URL(request.url);
+  const recordId = (url.searchParams.get("record_id") || "").trim();
+
+  if (!recordId) {
+    return mediaError("A character version record ID is required.", 400);
+  }
+
+  const record = await env.DB.prepare(`
+    SELECT id
+    FROM archive_records
+    WHERE id = ? AND record_type = 'character_version'
+  `).bind(recordId).first<{ id: string }>();
+
+  if (!record) {
+    return mediaError("Character version not found.", 404);
+  }
+
+  const result = await env.DB.prepare(`
+    SELECT
+      link.*,
+      asset.original_filename,
+      asset.display_name AS asset_display_name,
+      asset.mime_type,
+      asset.width,
+      asset.height,
+      asset.visibility AS asset_visibility
+    FROM media_asset_links link
+    INNER JOIN media_assets asset
+      ON asset.id = link.asset_id
+    WHERE link.record_id = ?
+    ORDER BY link.sort_order ASC, link.created_at ASC
+  `).bind(recordId).all<MediaAssociation>();
+
+  return Response.json({
+    status: "online",
+    associations: result.results.map(item => ({
+      ...item,
+      is_spoiler: Boolean(item.is_spoiler),
+      file_url: `/admin/api/media/${encodeURIComponent(item.asset_id)}/file`,
+    })),
+  });
+}
+
+async function createMediaAssociation(
+  request: Request,
+  env: MediaEnv,
+): Promise<Response> {
+  let body: Record<string, unknown>;
+
+  try {
+    body = await request.json() as Record<string, unknown>;
+  } catch {
+    return mediaError("The association request was not valid JSON.", 400);
+  }
+
+  const assetId =
+    typeof body.asset_id === "string" ? body.asset_id.trim() : "";
+
+  const recordId =
+    typeof body.record_id === "string" ? body.record_id.trim() : "";
+
+  const associationType =
+    typeof body.association_type === "string"
+      ? body.association_type.trim().slice(0, 80)
+      : "general";
+
+  if (!assetId || !recordId) {
+    return mediaError("An asset and character version are required.", 400);
+  }
+
+  if (!associationType) {
+    return mediaError("An association type is required.", 400);
+  }
+
+  const asset = await env.DB.prepare(`
+    SELECT id, asset_type
+    FROM media_assets
+    WHERE id = ?
+  `).bind(assetId).first<{ id: string; asset_type: string }>();
+
+  if (!asset) {
+    return mediaError("Media asset not found.", 404);
+  }
+
+  if (asset.asset_type !== "image") {
+    return mediaError("Only image assets can be used as character portraits.", 400);
+  }
+
+  const record = await env.DB.prepare(`
+    SELECT id
+    FROM archive_records
+    WHERE id = ? AND record_type = 'character_version'
+  `).bind(recordId).first<{ id: string }>();
+
+  if (!record) {
+    return mediaError("Character version not found.", 404);
+  }
+
+  const existing = await env.DB.prepare(`
+    SELECT id
+    FROM media_asset_links
+    WHERE asset_id = ?
+      AND record_id = ?
+      AND association_type = ?
+  `).bind(assetId, recordId, associationType)
+    .first<{ id: string }>();
+
+  if (existing) {
+    return Response.json({
+      status: "online",
+      message: "This image is already associated with the character version.",
+      association_id: existing.id,
+    });
+  }
+
+  const id = crypto.randomUUID();
+
+  const displayName =
+    typeof body.display_name === "string"
+      ? body.display_name.trim().slice(0, 180) || null
+      : null;
+
+  const caption =
+    typeof body.caption === "string"
+      ? body.caption.trim().slice(0, 2000) || null
+      : null;
+
+  const altText =
+    typeof body.alt_text === "string"
+      ? body.alt_text.trim().slice(0, 1000) || null
+      : null;
+
+  try {
+    await env.DB.prepare(`
+      INSERT INTO media_asset_links (
+        id,
+        asset_id,
+        record_id,
+        association_type,
+        display_name,
+        caption,
+        alt_text,
+        visibility
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'public')
+    `).bind(
+      id,
+      assetId,
+      recordId,
+      associationType,
+      displayName,
+      caption,
+      altText,
+    ).run();
+  } catch {
+    return mediaError("The media association could not be saved.", 500);
+  }
+
+  return Response.json({
+    status: "created",
+    association_id: id,
+    asset_id: assetId,
+    record_id: recordId,
+    association_type: associationType,
+  }, { status: 201 });
+}
+
+async function deleteMediaAssociation(
+  env: MediaEnv,
+  associationId: string,
+): Promise<Response> {
+  const existing = await env.DB.prepare(`
+    SELECT id
+    FROM media_asset_links
+    WHERE id = ?
+  `).bind(associationId).first<{ id: string }>();
+
+  if (!existing) {
+    return mediaError("Media association not found.", 404);
+  }
+
+  await env.DB.prepare(`
+    DELETE FROM media_asset_links
+    WHERE id = ?
+  `).bind(associationId).run();
+
+  return Response.json({
+    status: "deleted",
+    deleted_id: associationId,
+    message: "The association was removed. The original media asset remains in the library.",
+  });
+}
+
 async function listMedia(
   request: Request,
   env: MediaEnv,
@@ -507,6 +726,39 @@ export async function handleAdminMedia(
     if (request.method === "GET") return listMedia(request, env);
     if (request.method === "POST") return uploadMedia(request, env);
     return mediaError("Method not allowed.", 405);
+  }
+
+
+  if (path === "/admin/api/media/associations") {
+    if (request.method === "GET") {
+      return listMediaAssociations(request, env);
+    }
+
+    if (request.method === "POST") {
+      return createMediaAssociation(request, env);
+    }
+
+    return mediaError("Method not allowed.", 405);
+  }
+
+  const associationMatch = path.match(
+    /^\/admin\/api\/media\/associations\/([^/]+)\/?$/,
+  );
+
+  if (associationMatch) {
+    if (request.method !== "DELETE") {
+      return mediaError("Method not allowed.", 405);
+    }
+
+    let associationId: string;
+
+    try {
+      associationId = decodeURIComponent(associationMatch[1]);
+    } catch {
+      return mediaError("Invalid association ID.", 400);
+    }
+
+    return deleteMediaAssociation(env, associationId);
   }
 
   const match = path.match(
